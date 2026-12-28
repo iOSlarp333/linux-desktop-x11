@@ -32,8 +32,6 @@ final class OverlayControls {
     private final List<View> buttons = new ArrayList<>();
     private final List<Runnable> releases = new ArrayList<>();
     private final float density;
-    private float startX, startY;
-    private boolean tracking;
 
     OverlayControls(MainActivity activity, ViewGroup root) {
         this.activity = activity;
@@ -51,30 +49,7 @@ final class OverlayControls {
         return Math.round(value * density);
     }
 
-    /** Returns true while a gesture that started at the left edge is in progress. */
-    boolean handleEdgeSwipe(MotionEvent e) {
-        if (!e.isFromSource(android.view.InputDevice.SOURCE_TOUCHSCREEN))
-            return false;
-        int action = e.getActionMasked();
-        if (action == MotionEvent.ACTION_DOWN) {
-            tracking = e.getX() < dp(24);
-            startX = e.getX();
-            startY = e.getY();
-            return tracking;
-        }
-        if (!tracking)
-            return false;
-        if (action == MotionEvent.ACTION_UP) {
-            tracking = false;
-            if (e.getX() - startX > dp(60) && Math.abs(e.getY() - startY) < e.getX() - startX)
-                showMenu();
-        } else if (action == MotionEvent.ACTION_CANCEL) {
-            tracking = false;
-        }
-        return true;
-    }
-
-    private void showMenu() {
+    void showMenu() {
         String[] items = {NAMES[0], NAMES[1], NAMES[2], NAMES[3], "Клавиатура телефона", "Настройки"};
         new AlertDialog.Builder(activity)
                 .setTitle("Управление")
