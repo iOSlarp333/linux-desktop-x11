@@ -10,17 +10,17 @@ import com.termux.x11.input.InputStub;
 
 /**
  * Winlator-like touchpad: move one finger to move the cursor, tap for left click,
- * two-finger tap for right click, two-finger drag to scroll, hold to drag.
+ * double tap for right click, two-finger drag to scroll, hold to drag.
  */
 final class Touchpad {
     private static final float SENSITIVITY = 1.3f;
-    private static final long TAP_MS = 300, HOLD_MS = 450, CLICK_MS = 30;
+    private static final long TAP_MS = 300, DOUBLE_TAP_MS = 300, HOLD_MS = 450, CLICK_MS = 30;
 
     private final MainActivity activity;
     private final OverlayControls overlay;
     private final float density, slop;
     private float anchorX, anchorY, lastX, lastY, downX, downY;
-    private long downTime;
+    private long downTime, lastTapTime;
     private int fingers;
     private boolean moved, dragging, fromEdge;
     private Runnable hold;
@@ -107,7 +107,13 @@ final class Touchpad {
                 if (fromEdge && x - downX > 60 * density && Math.abs(y - downY) < x - downX)
                     overlay.showMenu();
                 else if (!moved && e.getEventTime() - downTime < TAP_MS)
-                    click(fingers == 1 ? InputStub.BUTTON_LEFT : fingers == 2 ? InputStub.BUTTON_RIGHT : InputStub.BUTTON_MIDDLE);
+                {
+                    if (fingers != 1)
+                        break;
+                    boolean second = lastTapTime != 0 && downTime - lastTapTime < DOUBLE_TAP_MS;
+                    lastTapTime = second ? 0 : e.getEventTime();
+                    click(second ? InputStub.BUTTON_RIGHT : InputStub.BUTTON_LEFT);
+                }
                 break;
             case MotionEvent.ACTION_CANCEL:
                 release();
