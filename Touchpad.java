@@ -1,119 +1,91 @@
 package com.termux.x11;
 
-import android.view.HapticFeedbackConstants;
 import android.view.InputDevice;
 import android.view.MotionEvent;
 import android.view.View;
-import android.view.ViewConfiguration;
 
 import com.termux.x11.input.InputStub;
 
 /**
- * Winlator-like touchpad: move one finger to move the cursor, tap for left click,
- * double tap for right click, two-finger drag to scroll, hold to drag.
+ * Touchpad behaving like Winlator: relative movement with acceleration, tap for left click,
+ * two-finger tap for right click, two close fingers to scroll, and dragging by resting one
+ * finger while moving another one far away from it.
  */
 final class Touchpad {
-    private static final float SENSITIVITY = 1.3f;
-    private static final long TAP_MS = 300, DOUBLE_TAP_MS = 300, HOLD_MS = 450, CLICK_MS = 30;
+    private static final float ACCELERATION = 1.5f, ACCELERATION_THRESHOLD = 6;
+    private static final float TAP_TRAVEL = 10, SCROLL_FINGERS = 350, SCROLL_STEP = 100;
+    private static final long TAP_MS = 200, DOUBLE_TAP_MS = 300, CLICK_MS = 30;
+
+    private static final class Finger {
+        float x, y, lastX, lastY, startX, startY;
+        long down;
+
+        float travel() {
+            return (float) Math.hypot(x - startX, y - startY);
+        }
+    }
 
     private final MainActivity activity;
     private final OverlayControls overlay;
-    private final float density, slop;
-    private float anchorX, anchorY, lastX, lastY, downX, downY;
-    private long downTime, lastTapTime;
-    private int fingers;
-    private boolean moved, dragging, fromEdge;
-    private Runnable hold;
-    private View view;
+    private final float density;
+    private final Finger[] fingers = new Finger[16];
+    private int count;
+    private float scroll, remainderX, remainderY;
+    private boolean scrolling, dragging, skipTap, fromEdge;
+    private long lastTapTime;
 
     Touchpad(MainActivity activity, OverlayControls overlay) {
         this.activity = activity;
         this.overlay = overlay;
         this.density = activity.getResources().getDisplayMetrics().density;
-        this.slop = ViewConfiguration.get(activity).getScaledTouchSlop();
     }
 
     /** Returns false for mouse and stylus input, which keeps the original handling. */
-    boolean handle(View v, MotionEvent e) {
+    boolean handle(View view, MotionEvent e) {
         if (!e.isFromSource(InputDevice.SOURCE_TOUCHSCREEN) || e.getToolType(0) != MotionEvent.TOOL_TYPE_FINGER)
             return false;
 
         int action = e.getActionMasked();
-        int skip = action == MotionEvent.ACTION_POINTER_UP ? e.getActionIndex() : -1;
-        float x = 0, y = 0;
-        int count = 0;
-        for (int i = 0; i < e.getPointerCount(); i++) {
-            if (i == skip)
-                continue;
-            x += e.getX(i);
-            y += e.getY(i);
-            count++;
-        }
-        x /= count;
-        y /= count;
-
+        int index = e.getActionIndex();
+        int id = e.getPointerId(index);
         switch (action) {
             case MotionEvent.ACTION_DOWN:
                 release();
-                view = v;
-                downX = anchorX = lastX = x;
-                downY = anchorY = lastY = y;
-                downTime = e.getEventTime();
-                fingers = 1;
-                moved = false;
-                fromEdge = x < 24 * density;
-                if (!fromEdge) {
-                    hold = () -> {
-                        hold = null;
-                        dragging = true;
-                        view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
-                        button(InputStub.BUTTON_LEFT, true);
-                    };
-                    v.postDelayed(hold, HOLD_MS);
-                }
+                fromEdge = e.getX() < 24 * density;
+                // fall through
+            case MotionEvent.ACTION_POINTER_DOWN: {
+                if (id >= fingers.length)
+                    break;
+                Finger finger = new Finger();
+                finger.x = finger.lastX = finger.startX = e.getX(index);
+                finger.y = finger.lastY = finger.startY = e.getY(index);
+                finger.down = e.getEventTime();
+                fingers[id] = finger;
+                count++;
                 break;
-            case MotionEvent.ACTION_POINTER_DOWN:
-                fingers = Math.max(fingers, count);
-                cancelHold();
-                anchorX = lastX = x;
-                anchorY = lastY = y;
-                break;
-            case MotionEvent.ACTION_POINTER_UP:
-                anchorX = lastX = x;
-                anchorY = lastY = y;
-                break;
+            }
             case MotionEvent.ACTION_MOVE:
-                if (!moved && Math.hypot(x - anchorX, y - anchorY) > slop) {
-                    moved = true;
-                    cancelHold();
-                    lastX = x;
-                    lastY = y;
-                }
-                if (moved || dragging) {
-                    if (count == 1 && fingers == 1 && !fromEdge)
-                        activity.getLorieView().sendMouseEvent((x - lastX) * SENSITIVITY, (y - lastY) * SENSITIVITY,
-                                InputStub.BUTTON_UNDEFINED, false, true);
-                    else if (count == 2)
-                        activity.getLorieView().sendMouseWheelEvent(lastX - x, lastY - y);
-                    lastX = x;
-                    lastY = y;
+                for (int i = 0; i < e.getPointerCount(); i++) {
+                    int pointer = e.getPointerId(i);
+                    Finger finger = pointer < fingers.length ? fingers[pointer] : null;
+                    if (finger == null)
+                        continue;
+                    finger.lastX = finger.x;
+                    finger.lastY = finger.y;
+                    finger.x = e.getX(i);
+                    finger.y = e.getY(i);
+                    move(view, finger);
                 }
                 break;
             case MotionEvent.ACTION_UP:
-                boolean wasDragging = dragging;
-                release();
-                if (wasDragging)
-                    break;
-                if (fromEdge && x - downX > 60 * density && Math.abs(y - downY) < x - downX)
-                    overlay.showMenu();
-                else if (!moved && e.getEventTime() - downTime < TAP_MS)
-                {
-                    if (fingers != 1)
-                        break;
-                    boolean second = lastTapTime != 0 && downTime - lastTapTime < DOUBLE_TAP_MS;
-                    lastTapTime = second ? 0 : e.getEventTime();
-                    click(second ? InputStub.BUTTON_RIGHT : InputStub.BUTTON_LEFT);
+            case MotionEvent.ACTION_POINTER_UP:
+                if (id < fingers.length && fingers[id] != null) {
+                    up(view, fingers[id], e.getEventTime());
+                    fingers[id] = null;
+                    count--;
                 }
+                if (action == MotionEvent.ACTION_UP)
+                    release();
                 break;
             case MotionEvent.ACTION_CANCEL:
                 release();
@@ -122,22 +94,82 @@ final class Touchpad {
         return true;
     }
 
+    private Finger other(Finger finger) {
+        for (Finger f : fingers)
+            if (f != null && f != finger)
+                return f;
+        return null;
+    }
+
+    private void move(View view, Finger finger) {
+        if (fromEdge || (finger.x == finger.lastX && finger.y == finger.lastY))
+            return;
+
+        Finger second = count == 2 ? other(finger) : null;
+        if (second != null) {
+            float scale = 1000f / Math.max(1, Math.min(view.getWidth(), view.getHeight()));
+            float distance = (float) Math.hypot(finger.x - second.x, finger.y - second.y) * scale;
+            if (distance < SCROLL_FINGERS && !dragging) {
+                // Both fingers report, so each one contributes half of the movement.
+                scroll += (finger.y - finger.lastY) / 2;
+                if (Math.abs(scroll) > SCROLL_STEP / 2) {
+                    activity.getLorieView().sendMouseWheelEvent(0, scroll < 0 ? 120 : -120);
+                    scroll = 0;
+                    scrolling = true;
+                }
+                return;
+            }
+            if (distance >= SCROLL_FINGERS && !dragging && second.travel() < TAP_TRAVEL) {
+                dragging = true;
+                button(InputStub.BUTTON_LEFT, true);
+                return;
+            }
+        }
+        if (scrolling || count > 2)
+            return;
+
+        float speed = overlay.sensitivity();
+        float dx = (finger.x - finger.lastX) * speed, dy = (finger.y - finger.lastY) * speed;
+        if (Math.abs(dx) > ACCELERATION_THRESHOLD)
+            dx *= ACCELERATION;
+        if (Math.abs(dy) > ACCELERATION_THRESHOLD)
+            dy *= ACCELERATION;
+        dx += remainderX;
+        dy += remainderY;
+        remainderX = dx - (int) dx;
+        remainderY = dy - (int) dy;
+        if ((int) dx != 0 || (int) dy != 0)
+            activity.getLorieView().sendMouseEvent((int) dx, (int) dy, InputStub.BUTTON_UNDEFINED, false, true);
+    }
+
+    private void up(View view, Finger finger, long time) {
+        if (fromEdge) {
+            if (finger.x - finger.startX > 60 * density && Math.abs(finger.y - finger.startY) < finger.x - finger.startX)
+                overlay.showMenu();
+            return;
+        }
+        boolean tap = time - finger.down < TAP_MS && finger.travel() < TAP_TRAVEL;
+        if (count == 2 && tap && !scrolling && !dragging) {
+            click(view, InputStub.BUTTON_RIGHT);
+            skipTap = true;
+            lastTapTime = 0;
+        } else if (count == 1 && tap && !skipTap && !scrolling) {
+            boolean second = overlay.doubleTapRight() && lastTapTime != 0 && finger.down - lastTapTime < DOUBLE_TAP_MS;
+            lastTapTime = second ? 0 : time;
+            click(view, second ? InputStub.BUTTON_RIGHT : InputStub.BUTTON_LEFT);
+        }
+    }
+
     void release() {
-        cancelHold();
-        if (dragging) {
-            dragging = false;
+        if (dragging)
             button(InputStub.BUTTON_LEFT, false);
-        }
+        dragging = scrolling = skipTap = false;
+        scroll = remainderX = remainderY = 0;
+        java.util.Arrays.fill(fingers, null);
+        count = 0;
     }
 
-    private void cancelHold() {
-        if (hold != null) {
-            view.removeCallbacks(hold);
-            hold = null;
-        }
-    }
-
-    private void click(int code) {
+    private void click(View view, int code) {
         button(code, true);
         view.postDelayed(() -> button(code, false), CLICK_MS);
     }

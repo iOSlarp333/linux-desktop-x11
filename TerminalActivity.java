@@ -28,6 +28,7 @@ import com.termux.terminal.TerminalSession;
 import com.termux.view.TerminalView;
 import com.termux.view.TerminalViewClient;
 import com.termux.x11.MainActivity;
+import com.termux.x11.OverlayControls;
 
 import java.io.File;
 
@@ -40,8 +41,7 @@ public class TerminalActivity extends Activity implements TerminalViewClient {
 
     private final Runnable poll = new Runnable() {
         @Override public void run() {
-            if (ready.exists() && ready.delete())
-                openDesktop();
+            ready.delete();
             handler.postDelayed(this, 1000);
         }
     };
@@ -78,6 +78,11 @@ public class TerminalActivity extends Activity implements TerminalViewClient {
             requestPermissions(new String[] {Manifest.permission.WRITE_EXTERNAL_STORAGE}, 1);
 
         TerminalService.activity = this;
+        OverlayControls.logSource = () -> {
+            TerminalSession session = TerminalService.logs;
+            return session == null || session.getEmulator() == null ? ""
+                    : session.getEmulator().getScreen().getTranscriptText();
+        };
         select(false);
         toast("Готовлю систему…");
         new Thread(() -> {
@@ -124,6 +129,8 @@ public class TerminalActivity extends Activity implements TerminalViewClient {
         TerminalService.logs = TerminalService.create(this, "-c", "bash \"$HOME/.desktop/start.sh\"");
         logsView.attachSession(TerminalService.logs);
         select(true);
+        // Give the hidden terminal view a moment to get its size: that starts the script.
+        handler.postDelayed(this::openDesktop, 500);
     }
 
     private boolean linkStorage() {
