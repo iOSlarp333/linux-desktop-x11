@@ -271,7 +271,7 @@ public class TerminalActivity extends Activity implements TerminalViewClient {
     @Override public boolean isTerminalViewSelected() { return true; }
     @Override public void copyModeChanged(boolean copyMode) {}
     @Override public boolean onKeyDown(int keyCode, KeyEvent e, TerminalSession session) { return false; }
-    @Override public boolean onKeyUp(int keyCode, KeyEvent e) { return false; }
+    @Override public boolean onKeyUp(int keyCode, KeyEvent e) { return keyCode == KeyEvent.KEYCODE_BACK && super.onKeyUp(keyCode, e); }
     @Override public boolean onLongPress(MotionEvent event) { return false; }
     @Override public boolean readControlKey() {
         boolean value = ctrl;

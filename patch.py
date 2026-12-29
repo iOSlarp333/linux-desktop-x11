@@ -64,7 +64,7 @@ apply from: '../lorie/version.gradle'
 
 android {{
     namespace '{namespace}'
-    compileSdkVersion 34
+    compileSdkVersion 36
 {native}    defaultConfig.minSdkVersion 24
     compileOptions.sourceCompatibility JavaVersion.VERSION_1_9
     compileOptions.targetCompatibility JavaVersion.VERSION_1_9
@@ -78,6 +78,7 @@ replace(root / "settings.gradle", "include ':lorie-app'",
         "include ':lorie-app'\ninclude ':terminal-emulator'\ninclude ':terminal-view'")
 
 app = root / "lorie-app/build.gradle"
+replace(app, 'compileSdkVersion 34', 'compileSdkVersion 36')
 replace(app, 'applicationId "com.termux.x11"', 'applicationId "com.termux"\n        ndk.abiFilters "arm64-v8a"')
 # Android only lets apps targeting 28 or lower run programs from their own data directory.
 replace(app, "minSdkVersion 24\n        targetSdkVersion 34", "minSdkVersion 24\n        targetSdkVersion 28")
