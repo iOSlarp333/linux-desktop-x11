@@ -50,7 +50,7 @@ final class OverlayControls {
     }
 
     void showMenu() {
-        String[] items = {NAMES[0], NAMES[1], NAMES[2], NAMES[3], "Клавиатура телефона", "Настройки"};
+        String[] items = {NAMES[0], NAMES[1], NAMES[2], NAMES[3], "Клавиатура телефона", "Настройки", "Логи"};
         new AlertDialog.Builder(activity)
                 .setTitle("Управление")
                 .setItems(items, (d, which) -> {
@@ -63,6 +63,11 @@ final class OverlayControls {
                             view.requestFocus();
                             view.setKeyboardVisible(true);
                         }, 300);
+                    } else if (which == NAMES.length + 2) {
+                        activity.startActivity(new Intent()
+                                .setClassName(activity, "com.termux.app.TerminalActivity")
+                                .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+                                .putExtra("logs", true));
                     } else {
                         activity.startActivity(new Intent(activity, LoriePreferences.class).setAction(Intent.ACTION_MAIN));
                     }

@@ -42,4 +42,96 @@ replace(BASE / "res/xml/preferences.xml", 'app:key="fullscreen" app:defaultValue
 
 for name in ("OverlayControls.java", "Touchpad.java"):
     shutil.copy(pathlib.Path(__file__).with_name(name), JAVA / name)
+
+# One application: the Termux terminal plus the X server, installed as com.termux.
+here = pathlib.Path(__file__).resolve().parent
+termux = here / "termux-app"
+root = pathlib.Path(".")
+
+for module, namespace in (("terminal-emulator", "com.termux.emulator"), ("terminal-view", "com.termux.view")):
+    shutil.copytree(termux / module / "src/main", root / module / "src/main")
+    native = ""
+    deps = "    implementation 'androidx.annotation:annotation:1.9.0'\n"
+    if module == "terminal-emulator":
+        native = """    ndkVersion termuxX11NdkVersion
+    defaultConfig.ndk.abiFilters 'arm64-v8a'
+    externalNativeBuild.ndkBuild.path 'src/main/jni/Android.mk'
+"""
+    else:
+        deps += "    api project(':terminal-emulator')\n"
+    (root / module / "build.gradle").write_text(f"""apply plugin: 'com.android.library'
+apply from: '../lorie/version.gradle'
+
+android {{
+    namespace '{namespace}'
+    compileSdkVersion 34
+{native}    defaultConfig.minSdkVersion 24
+    compileOptions.sourceCompatibility JavaVersion.VERSION_1_9
+    compileOptions.targetCompatibility JavaVersion.VERSION_1_9
+}}
+
+dependencies {{
+{deps}}}
+""")
+
+replace(root / "settings.gradle", "include ':lorie-app'",
+        "include ':lorie-app'\ninclude ':terminal-emulator'\ninclude ':terminal-view'")
+
+app = root / "lorie-app/build.gradle"
+replace(app, 'applicationId "com.termux.x11"', 'applicationId "com.termux"\n        ndk.abiFilters "arm64-v8a"')
+# Android only lets apps targeting 28 or lower run programs from their own data directory.
+replace(app, "minSdkVersion 24\n        targetSdkVersion 34", "minSdkVersion 24\n        targetSdkVersion 28")
+replace(app, "implementation project(':lorie')",
+        "implementation project(':lorie')\n    implementation project(':terminal-view')")
+
+(root / "lorie-app/src/main/java/com/termux/app").mkdir(parents=True, exist_ok=True)
+for name in ("Bootstrap.java", "TerminalService.java", "TerminalActivity.java"):
+    shutil.copy(here / name, root / "lorie-app/src/main/java/com/termux/app" / name)
+(root / "lorie-app/src/main/assets").mkdir(parents=True, exist_ok=True)
+shutil.copy(here / "start-desktop.sh", root / "lorie-app/src/main/assets/start-desktop.sh")
+shutil.copy(here / "bootstrap.zip", root / "lorie-app/src/main/assets/bootstrap.zip")
+with (root / "lorie-app/proguard-rules.pro").open("a") as rules:
+    rules.write("\n-keep class com.termux.terminal.** { *; }\n")
+
+(root / "lorie-app/src/main/AndroidManifest.xml").write_text("""<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
+    <application
+        android:icon="@mipmap/lorie_ic_launcher"
+        android:label="Linux Desktop"
+        android:roundIcon="@mipmap/lorie_ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/LorieAppTheme"
+        android:hardwareAccelerated="true"
+        android:requestLegacyExternalStorage="true">
+        <meta-data android:name="com.samsung.android.multidisplay.keep_process_alive" android:value="false" />
+        <activity
+            android:name="com.termux.app.TerminalActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
+            android:configChanges="orientation|screenSize|keyboard|keyboardHidden|screenLayout|smallestScreenSize|density|uiMode">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <service android:name="com.termux.app.TerminalService" android:exported="false" />
+    </application>
+</manifest>
+""")
+
+# The terminal is now the only launcher entry.
+library = BASE / "AndroidManifest.xml"
+replace(library, """            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <intent-filter>
+                <category android:name="android.intent.category.SECONDARY_HOME" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/lorie_shortcuts" />
+""", "")
 print("patched")
