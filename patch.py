@@ -42,6 +42,12 @@ replace(main, "findViewById(R.id.displays_button).setOnClickListener((l) -> show
         "findViewById(R.id.displays_button).setOnClickListener((l) -> showDisplaysDialog());\n"
         "        LoadingView.attach(this, findViewById(R.id.stub));")
 
+# Fewer pixels to draw: the picture is rendered at 2/3 of the screen and scaled up.
+replace(BASE / "res/xml/preferences.xml", 'app:key="displayResolutionMode" app:defaultValue="native"',
+        'app:key="displayResolutionMode" app:defaultValue="scaled"')
+replace(BASE / "res/xml/preferences.xml", 'app:key="displayScale" app:defaultValue="100"',
+        'app:key="displayScale" app:defaultValue="150"')
+
 replace(BASE / "res/xml/preferences.xml", 'app:key="fullscreen" app:defaultValue="false"',
         'app:key="fullscreen" app:defaultValue="true"')
 

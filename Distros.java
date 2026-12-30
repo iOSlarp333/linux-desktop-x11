@@ -28,7 +28,7 @@ final class Distros {
 
     static final class System {
         String id, name, image, desktop;
-        boolean gpu;
+        boolean gpu, fx;
 
         String imageName() {
             return lookup(IMAGES, image);
@@ -92,6 +92,7 @@ final class Distros {
                 s.image = o.getString("image");
                 s.desktop = o.getString("desktop");
                 s.gpu = o.getBoolean("gpu");
+                s.fx = o.optBoolean("fx");
                 result.add(s);
             }
         } catch (JSONException e) {
@@ -118,6 +119,14 @@ final class Distros {
         list.add(system);
         save(list);
         select(system.id);
+    }
+
+    void setFx(String id, boolean fx) {
+        List<System> list = all();
+        for (System s : list)
+            if (s.id.equals(id))
+                s.fx = fx;
+        save(list);
     }
 
     void remove(String id) {
@@ -150,7 +159,7 @@ final class Distros {
         try {
             for (System s : systems)
                 list.put(new JSONObject().put("id", s.id).put("name", s.name).put("image", s.image)
-                        .put("desktop", s.desktop).put("gpu", s.gpu));
+                        .put("desktop", s.desktop).put("gpu", s.gpu).put("fx", s.fx));
         } catch (JSONException e) {
             throw new IllegalStateException(e);
         }

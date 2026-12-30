@@ -1,7 +1,7 @@
 #!/data/data/com.termux/files/usr/bin/bash
 # Аргументы: имя контейнера, образ, оболочка, ускорение GPU (0/1), общая папка.
 set -e -o pipefail
-ID=$1 IMAGE=$2 DESKTOP=$3 WANT_GPU=$4 SHARED=$5
+ID=$1 IMAGE=$2 DESKTOP=$3 WANT_GPU=$4 SHARED=$5 FX=${6:-0}
 BACKUP="$HOME/storage/downloads/debian-backup.tar.gz"
 ROOTFS="$PREFIX/var/lib/proot-distro/containers/$ID/rootfs"
 trap 'echo; echo "ОШИБКА: запуск остановлен, смотри строки выше"' ERR
@@ -126,6 +126,58 @@ fi
 # Ярлык общей папки на рабочем столе.
 run sh -c 'mkdir -p /mnt/shared /root/Desktop; [ -e /root/Desktop/Shared ] || ln -s /mnt/shared /root/Desktop/Shared' || true
 
+# Прозрачность в LXQt рисует отдельный композитор.
+if [ "$FX" = 1 ] && [ "$DESKTOP" = lxqt ] && ! run sh -c 'command -v picom' >/dev/null 2>&1; then
+    echo "== Ставлю композитор picom"
+    case $FAMILY in
+        debian) run bash -c "DEBIAN_FRONTEND=noninteractive apt-get install -y picom" || true ;;
+        fedora) run bash -c "dnf install -y picom" || true ;;
+        arch)   run bash -c "pacman -S --noconfirm --needed picom" || true ;;
+    esac
+fi
+
+# Настройки под телефон применяются внутри сеанса перед стартом оболочки.
+mkdir -p "$ROOTFS/usr/local/bin"
+cat > "$ROOTFS/usr/local/bin/ld-session" <<'SESSION_SCRIPT'
+#!/bin/sh
+# Аргумент: команда оболочки. LD_FX=1 включает прозрачность.
+COMP=false
+[ "$LD_FX" = 1 ] && COMP=true
+
+# Блокировка экрана и управление питанием в телефоне не нужны и дают чёрный экран.
+mkdir -p "$HOME/.config/autostart"
+for name in light-locker xfce4-screensaver xfce4-power-manager mate-screensaver mate-power-manager org.kde.discover.notifier; do
+    printf '[Desktop Entry]\nType=Application\nName=%s\nHidden=true\n' "$name" > "$HOME/.config/autostart/$name.desktop"
+done
+
+case $1 in
+    startxfce4)
+        xf() { xfconf-query -c xfwm4 -p "/general/$1" -n -t "$2" -s "$3" >/dev/null 2>&1 || true; }
+        xf vblank_mode string off
+        xf show_frame_shadow bool false
+        xf show_popup_shadow bool false
+        xf show_dock_shadow bool false
+        xf zoom_desktop bool false
+        xf use_compositing bool $COMP ;;
+    mate-session)
+        gsettings set org.mate.Marco.general compositing-manager $COMP 2>/dev/null || true
+        gsettings set org.mate.interface enable-animations false 2>/dev/null || true ;;
+    startplasma-x11)
+        for tool in kwriteconfig6 kwriteconfig5; do
+            command -v $tool >/dev/null || continue
+            $tool --file kwinrc --group Compositing --key Enabled $COMP
+            $tool --file kdeglobals --group KDE --key AnimationDurationFactor 0
+            $tool --file baloofilerc --group "Basic Settings" --key Indexing-Enabled false
+            break
+        done ;;
+    startlxqt)
+        if [ "$COMP" = true ] && command -v picom >/dev/null; then
+            (sleep 4; exec picom --backend xrender) &
+        fi ;;
+esac
+exec "$1"
+SESSION_SCRIPT
+
 echo "== Запускаю X-сервер"
 pkill -f linux-x11-server || true
 rm -f "$TMPDIR/.X11-unix/X0" "$TMPDIR/.X0-lock"
@@ -143,9 +195,9 @@ done
 
 GPU=()
 if [ "$WANT_GPU" = 1 ] && has_driver; then
-    GPU=(MESA_LOADER_DRIVER_OVERRIDE=kgsl)
+    GPU=(MESA_LOADER_DRIVER_OVERRIDE=kgsl MESA_VK_WSI_PRESENT_MODE=mailbox)
 fi
 
 echo "== Запускаю рабочий стол"
 proot-distro login "$ID" --shared-tmp --bind "$SHARED:/mnt/shared" -- \
-    env DISPLAY=:0 "${GPU[@]}" dbus-launch --exit-with-session "$SESSION"
+    env DISPLAY=:0 LD_FX="$FX" "${GPU[@]}" dbus-launch --exit-with-session sh /usr/local/bin/ld-session "$SESSION"

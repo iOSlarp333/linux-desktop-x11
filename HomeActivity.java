@@ -183,6 +183,17 @@ public class HomeActivity extends AppCompatActivity {
         text(hero, running() ? "●  Запущена" : installedSystem ? "●  Готова к запуску" : "○  Ещё не скачана",
                 14, true, running() ? R.color.ld_ok : R.color.ld_accent);
         text(hero, "Обмен файлами: LinuxDesktop/" + selected.id, 13, false, R.color.ld_muted);
+        MaterialSwitch fx = new MaterialSwitch(this);
+        fx.setText("Прозрачность и тени (может тормозить)");
+        fx.setTextColor(getColor(R.color.ld_on_surface));
+        fx.setChecked(selected.fx);
+        // Applied when the desktop starts.
+        fx.setEnabled(!running());
+        fx.setOnCheckedChangeListener((view, checked) -> {
+            distros.setFx(selected.id, checked);
+            selected.fx = checked;
+        });
+        hero.addView(fx, new LinearLayout.LayoutParams(-1, -2));
         MaterialButton play = button(running() ? "Открыть" : installedSystem ? "Запустить" : "Установить и запустить",
                 R.color.ld_accent, R.color.ld_on_accent, () -> launch(selected));
         play.setTextSize(18);
@@ -336,7 +347,8 @@ public class HomeActivity extends AppCompatActivity {
         }
         // The id comes from freeId(), so every argument is safe inside the quotes.
         TerminalService.logs = shell("bash \"$HOME/.desktop/start.sh\" '" + system.id + "' '" + system.image
-                + "' '" + system.desktop + "' '" + (system.gpu ? 1 : 0) + "' '" + system.folder().getPath() + "'");
+                + "' '" + system.desktop + "' '" + (system.gpu ? 1 : 0) + "' '" + system.folder().getPath()
+                + "' '" + (system.fx ? 1 : 0) + "'");
         startActivity(new Intent(this, MainActivity.class));
         render();
     }
