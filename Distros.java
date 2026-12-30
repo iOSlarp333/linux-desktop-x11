@@ -17,7 +17,9 @@ final class Distros {
     static final String[][] IMAGES = {
             {"debian:trixie", "Debian 13"},
             {"ubuntu:24.04", "Ubuntu 24.04"},
-            {"kalilinux/kali-rolling", "Kali Linux"}};
+            {"kalilinux/kali-rolling", "Kali Linux"},
+            {"fedora:latest", "Fedora"},
+            {"danhunsaker/archlinuxarm:latest", "Arch Linux ARM"}};
     static final String[][] DESKTOPS = {
             {"xfce", "XFCE"},
             {"lxqt", "LXQt"},
@@ -117,7 +119,8 @@ final class Distros {
 
     /** A container name that is not taken yet. */
     String freeId(String image) {
-        String base = image.startsWith("kali") ? "kali" : image.substring(0, image.indexOf(':'));
+        String base = image.startsWith("kali") ? "kali"
+                : image.contains("archlinux") ? "arch" : image.substring(0, image.indexOf(':'));
         String id = base;
         for (int n = 2; taken(id); n++)
             id = base + "-" + n;

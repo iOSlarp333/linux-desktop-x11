@@ -1,3 +1,31 @@
 <resources>
-    <style name="LauncherTheme" parent="Theme.Material3.DynamicColors.DayNight.NoActionBar" />
+    <color name="ld_accent">#ffb4c5ff</color>
+    <color name="ld_on_accent">#ff0b2a6f</color>
+    <color name="ld_surface">#ff10131c</color>
+    <color name="ld_card">#ff1c2030</color>
+    <color name="ld_hero">#ff252c46</color>
+    <color name="ld_nav">#ff171a26</color>
+    <color name="ld_on_surface">#ffe4e6f4</color>
+    <color name="ld_muted">#ffa8adc4</color>
+    <color name="ld_ok">#ff7fdca0</color>
+    <color name="ld_error">#ffffb4ab</color>
+    <style name="LauncherTheme" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">@color/ld_accent</item>
+        <item name="colorOnPrimary">@color/ld_on_accent</item>
+        <item name="colorPrimaryContainer">@color/ld_hero</item>
+        <item name="colorOnPrimaryContainer">@color/ld_on_surface</item>
+        <item name="colorSecondaryContainer">@color/ld_hero</item>
+        <item name="colorOnSecondaryContainer">@color/ld_on_surface</item>
+        <item name="colorSurface">@color/ld_surface</item>
+        <item name="colorOnSurface">@color/ld_on_surface</item>
+        <item name="colorOnSurfaceVariant">@color/ld_muted</item>
+        <item name="colorSurfaceContainer">@color/ld_nav</item>
+        <item name="colorSurfaceContainerLow">@color/ld_card</item>
+        <item name="colorSurfaceContainerHigh">@color/ld_card</item>
+        <item name="colorSurfaceContainerHighest">@color/ld_card</item>
+        <item name="android:colorBackground">@color/ld_surface</item>
+        <item name="android:statusBarColor">@color/ld_surface</item>
+        <item name="android:navigationBarColor">@color/ld_nav</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
 </resources>

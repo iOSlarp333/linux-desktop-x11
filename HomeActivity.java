@@ -3,6 +3,8 @@ package com.termux.app;
 import android.Manifest;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.res.ColorStateList;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
@@ -29,7 +31,6 @@ import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.chip.Chip;
 import com.google.android.material.chip.ChipDrawable;
 import com.google.android.material.chip.ChipGroup;
-import com.google.android.material.color.MaterialColors;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton;
 import com.google.android.material.materialswitch.MaterialSwitch;
@@ -156,48 +157,52 @@ public class HomeActivity extends AppCompatActivity {
     private void render() {
         content.removeAllViews();
         wasRunning = running();
-        text(content, "Linux Desktop", 30, true);
         StatFs disk = new StatFs(Environment.getDataDirectory().getPath());
-        text(content, "Свободно " + disk.getAvailableBytes() / (1L << 30) + " ГБ", 14, false);
+        text(content, "Linux Desktop", 28, true, R.color.ld_on_surface);
+        text(content, "Свободно " + disk.getAvailableBytes() / (1L << 30) + " ГБ", 14, false, R.color.ld_muted);
         if (error != null) {
-            text(content, "Ошибка установки: " + error, 16, false);
+            text(content, "Ошибка установки: " + error, 16, false, R.color.ld_error);
             return;
         }
         if (!installed) {
-            text(content, "Готовлю приложение…", 16, false);
+            text(content, "Готовлю приложение…", 16, false, R.color.ld_muted);
             return;
         }
 
         Distros.System selected = distros.selected();
         if (selected == null) {
-            LinearLayout card = card(com.google.android.material.R.attr.colorSurfaceContainerHigh);
-            text(card, "Пока нет ни одной системы", 20, true);
-            text(card, "Нажми «Новая система», выбери дистрибутив и оболочку.", 14, false);
+            LinearLayout card = card(R.color.ld_card);
+            text(card, "Пока нет ни одной системы", 20, true, R.color.ld_on_surface);
+            text(card, "Нажми «Новая система», выбери дистрибутив и оболочку.", 14, false, R.color.ld_muted);
             return;
         }
 
-        LinearLayout hero = card(com.google.android.material.R.attr.colorPrimaryContainer);
-        text(hero, selected.name, 26, true);
-        text(hero, selected.imageName() + " · " + selected.desktopName(), 15, false);
-        text(hero, "Обмен файлами: LinuxDesktop/" + selected.id, 13, false);
-        MaterialButton play = new MaterialButton(this);
-        play.setText(running() ? "Открыть" : selected.rootfs().isDirectory() ? "Запустить" : "Установить и запустить");
+        boolean installedSystem = selected.rootfs().isDirectory();
+        LinearLayout hero = card(R.color.ld_hero);
+        header(hero, selected, 60, 24);
+        text(hero, running() ? "●  Запущена" : installedSystem ? "●  Готова к запуску" : "○  Ещё не скачана",
+                14, true, running() ? R.color.ld_ok : R.color.ld_accent);
+        text(hero, "Обмен файлами: LinuxDesktop/" + selected.id, 13, false, R.color.ld_muted);
+        MaterialButton play = button(running() ? "Открыть" : installedSystem ? "Запустить" : "Установить и запустить",
+                R.color.ld_accent, R.color.ld_on_accent, () -> launch(selected));
         play.setTextSize(18);
-        play.setOnClickListener(v -> launch(selected));
-        hero.addView(play, new LinearLayout.LayoutParams(-1, dp(64)));
-        if (running())
-            textButton(hero, "Остановить", this::stop);
-        else
-            textButton(hero, "Удалить", () -> confirmRemove(selected));
+        LinearLayout.LayoutParams wide = new LinearLayout.LayoutParams(-1, dp(64));
+        wide.topMargin = dp(16);
+        hero.addView(play, wide);
+        hero.addView(running()
+                        ? button("Остановить", R.color.ld_card, R.color.ld_error, this::stop)
+                        : button("Удалить", R.color.ld_card, R.color.ld_muted, () -> confirmRemove(selected)),
+                new LinearLayout.LayoutParams(-1, dp(52)));
 
-        if (distros.all().size() > 1)
-            text(content, "Другие системы", 16, true);
+        if (distros.all().size() > 1) {
+            text(content, "Другие системы", 16, true, R.color.ld_muted);
+            ((LinearLayout.LayoutParams) content.getChildAt(content.getChildCount() - 1).getLayoutParams()).topMargin = dp(16);
+        }
         for (Distros.System system : distros.all()) {
             if (system.id.equals(selected.id))
                 continue;
-            LinearLayout card = card(com.google.android.material.R.attr.colorSurfaceContainerHigh);
-            text(card, system.name, 18, true);
-            text(card, system.imageName() + " · " + system.desktopName(), 13, false);
+            LinearLayout card = card(R.color.ld_card);
+            header(card, system, 44, 17);
             ((View) card.getParent()).setOnClickListener(v -> {
                 if (running()) {
                     toast("Сначала останови запущенную систему");
@@ -207,6 +212,40 @@ public class HomeActivity extends AppCompatActivity {
                 render();
             });
         }
+    }
+
+    /** A round badge with the distribution's letter, next to the name of the system. */
+    private void header(LinearLayout parent, Distros.System system, int size, int nameSize) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+
+        TextView badge = new TextView(this);
+        badge.setText(system.imageName().substring(0, 1));
+        badge.setTextSize(size / 2.6f);
+        badge.setTextColor(0xffffffff);
+        badge.setTypeface(badge.getTypeface(), android.graphics.Typeface.BOLD);
+        badge.setGravity(Gravity.CENTER);
+        GradientDrawable circle = new GradientDrawable();
+        circle.setShape(GradientDrawable.OVAL);
+        circle.setColor(badgeColor(system.image));
+        badge.setBackground(circle);
+        row.addView(badge, new LinearLayout.LayoutParams(dp(size), dp(size)));
+
+        LinearLayout names = new LinearLayout(this);
+        names.setOrientation(LinearLayout.VERTICAL);
+        names.setPadding(dp(16), 0, 0, 0);
+        text(names, system.name, nameSize, true, R.color.ld_on_surface);
+        text(names, system.imageName() + " · " + system.desktopName(), 13, false, R.color.ld_muted);
+        row.addView(names, new LinearLayout.LayoutParams(0, -2, 1));
+        parent.addView(row);
+    }
+
+    private static int badgeColor(String image) {
+        if (image.startsWith("debian")) return 0xffc2335b;
+        if (image.startsWith("ubuntu")) return 0xffd95d27;
+        if (image.startsWith("kali")) return 0xff2f6fd0;
+        if (image.startsWith("fedora")) return 0xff3c5a99;
+        return 0xff1b87b9;
     }
 
     private void createSystem() {
@@ -219,18 +258,18 @@ public class HomeActivity extends AppCompatActivity {
         form.setPadding(dp(24), dp(24), dp(24), dp(32));
         scroll.addView(form);
 
-        text(form, "Новая система", 24, true);
+        text(form, "Новая система", 24, true, R.color.ld_on_surface);
         TextInputLayout nameBox = new TextInputLayout(this);
         nameBox.setHint("Название");
         TextInputEditText name = new TextInputEditText(nameBox.getContext());
         nameBox.addView(name);
         form.addView(nameBox);
 
-        text(form, "Дистрибутив", 16, true);
+        text(form, "Дистрибутив", 16, true, R.color.ld_on_surface);
         ChipGroup images = chips(form, Distros.IMAGES);
-        text(form, "Оболочка", 16, true);
+        text(form, "Оболочка", 16, true, R.color.ld_on_surface);
         ChipGroup desktops = chips(form, Distros.DESKTOPS);
-        text(form, "KDE Plasma тяжёлая и в proot может работать нестабильно.", 12, false);
+        text(form, "KDE Plasma тяжёлая и в proot может работать нестабильно.", 12, false, R.color.ld_muted);
 
         MaterialSwitch gpu = new MaterialSwitch(this);
         gpu.setText("Ускорение GPU Adreno (Debian и Ubuntu)");
@@ -246,7 +285,8 @@ public class HomeActivity extends AppCompatActivity {
             system.id = distros.freeId(system.image);
             String typed = name.getText() == null ? "" : name.getText().toString().trim();
             system.name = typed.isEmpty() ? system.imageName() : typed;
-            system.gpu = gpu.isChecked() && !system.image.startsWith("kali");
+            system.gpu = gpu.isChecked()
+                    && (system.image.startsWith("debian") || system.image.startsWith("ubuntu"));
             distros.add(system);
             if (running())
                 toast("Система добавлена. Выбрать её можно после остановки текущей.");
@@ -353,36 +393,40 @@ public class HomeActivity extends AppCompatActivity {
         return false;
     }
 
-    private LinearLayout card(int colorAttribute) {
+    private LinearLayout card(int color) {
         MaterialCardView card = new MaterialCardView(this);
         card.setRadius(dp(28));
         card.setStrokeWidth(0);
-        card.setCardBackgroundColor(MaterialColors.getColor(content, colorAttribute));
+        card.setCardElevation(0);
+        card.setCardBackgroundColor(getColor(color));
         LinearLayout inner = new LinearLayout(this);
         inner.setOrientation(LinearLayout.VERTICAL);
         inner.setPadding(dp(20), dp(20), dp(20), dp(20));
         card.addView(inner);
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-        params.topMargin = dp(12);
+        params.topMargin = dp(14);
         content.addView(card, params);
         return inner;
     }
 
-    private void text(ViewGroup parent, String value, int size, boolean bold) {
+    private void text(ViewGroup parent, String value, int size, boolean bold, int color) {
         TextView view = new TextView(this);
         view.setText(value);
         view.setTextSize(size);
+        view.setTextColor(getColor(color));
         if (bold)
             view.setTypeface(view.getTypeface(), android.graphics.Typeface.BOLD);
-        view.setPadding(0, dp(4), 0, dp(4));
-        parent.addView(view);
+        view.setPadding(0, dp(3), 0, dp(3));
+        parent.addView(view, new LinearLayout.LayoutParams(-1, -2));
     }
 
-    private void textButton(LinearLayout parent, String value, Runnable action) {
-        MaterialButton button = new MaterialButton(this, null, androidx.appcompat.R.attr.borderlessButtonStyle);
+    private MaterialButton button(String value, int background, int foreground, Runnable action) {
+        MaterialButton button = new MaterialButton(this);
         button.setText(value);
+        button.setBackgroundTintList(ColorStateList.valueOf(getColor(background)));
+        button.setTextColor(getColor(foreground));
         button.setOnClickListener(v -> action.run());
-        parent.addView(button, new LinearLayout.LayoutParams(-1, -2));
+        return button;
     }
 
     private void toast(String value) {

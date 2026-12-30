@@ -37,10 +37,15 @@ replace(main, "getLorieView().setObscuredBottom(imeHeight - imeContentInset);",
 replace(main, "        imeAnimating = false;\n        getTerminalToolbarViewPager().setTranslationY(0);",
         "        imeAnimating = false;\n        applyContentInsets();\n        getTerminalToolbarViewPager().setTranslationY(0);")
 
+# A loading animation instead of the "not connected" screen with its buttons.
+replace(main, "findViewById(R.id.displays_button).setOnClickListener((l) -> showDisplaysDialog());",
+        "findViewById(R.id.displays_button).setOnClickListener((l) -> showDisplaysDialog());\n"
+        "        LoadingView.attach(this, findViewById(R.id.stub));")
+
 replace(BASE / "res/xml/preferences.xml", 'app:key="fullscreen" app:defaultValue="false"',
         'app:key="fullscreen" app:defaultValue="true"')
 
-for name in ("OverlayControls.java", "Touchpad.java"):
+for name in ("OverlayControls.java", "Touchpad.java", "LoadingView.java"):
     shutil.copy(pathlib.Path(__file__).with_name(name), JAVA / name)
 
 # One application: the Termux terminal plus the X server, installed as com.termux.
