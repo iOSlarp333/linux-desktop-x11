@@ -175,7 +175,7 @@ public final class OverlayControls {
                 "Логи поверх экрана: " + (store.getBoolean("log", true) ? "вкл" : "выкл"),
                 "Двойной тап = ПКМ: " + (doubleTapRight() ? "вкл" : "выкл"),
                 "Скорость курсора: " + store.getInt("speed", 100) + "%",
-                "Настройки", "Терминал"};
+                "Настройки", "Терминал", "Главный экран"};
         new AlertDialog.Builder(activity).setTitle("Управление").setItems(menu, (d, which) -> {
             switch (which) {
                 case 0: choosePreset(); break;
@@ -198,7 +198,7 @@ public final class OverlayControls {
                     break;
                 default:
                     activity.startActivity(new Intent()
-                            .setClassName(activity, "com.termux.app.TerminalActivity")
+                            .setClassName(activity, which == 9 ? "com.termux.app.TerminalActivity" : "com.termux.app.HomeActivity")
                             .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
             }
         }).show();

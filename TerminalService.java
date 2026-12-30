@@ -36,7 +36,7 @@ public class TerminalService extends Service {
         } else {
             builder = new Notification.Builder(this);
         }
-        PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, TerminalActivity.class),
+        PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, HomeActivity.class),
                 PendingIntent.FLAG_IMMUTABLE);
         startForeground(2001, builder.setContentTitle("Linux Desktop работает")
                 .setSmallIcon(android.R.drawable.ic_media_play)

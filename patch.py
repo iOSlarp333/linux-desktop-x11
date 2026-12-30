@@ -83,14 +83,17 @@ replace(app, 'applicationId "com.termux.x11"', 'applicationId "com.termux"\n    
 # Android only lets apps targeting 28 or lower run programs from their own data directory.
 replace(app, "minSdkVersion 24\n        targetSdkVersion 34", "minSdkVersion 24\n        targetSdkVersion 28")
 replace(app, "implementation project(':lorie')",
-        "implementation project(':lorie')\n    implementation project(':terminal-view')")
+        "implementation project(':lorie')\n    implementation project(':terminal-view')\n"
+        "    implementation 'androidx.appcompat:appcompat:1.7.0'\n"
+        "    implementation 'com.google.android.material:material:1.12.0'")
 
 (root / "lorie-app/src/main/java/com/termux/app").mkdir(parents=True, exist_ok=True)
-for name in ("Bootstrap.java", "TerminalService.java", "TerminalActivity.java"):
+for name in ("Bootstrap.java", "TerminalService.java", "TerminalActivity.java", "HomeActivity.java", "Distros.java"):
     shutil.copy(here / name, root / "lorie-app/src/main/java/com/termux/app" / name)
 (root / "lorie-app/src/main/assets").mkdir(parents=True, exist_ok=True)
 shutil.copy(here / "start-desktop.sh", root / "lorie-app/src/main/assets/start-desktop.sh")
 shutil.copy(here / "bootstrap.zip", root / "lorie-app/src/main/assets/bootstrap.zip")
+shutil.copytree(here / "launcher-res", root / "lorie-app/src/main/res", dirs_exist_ok=True)
 with (root / "lorie-app/proguard-rules.pro").open("a") as rules:
     rules.write("\n-keep class com.termux.terminal.** { *; }\n")
 
@@ -109,16 +112,22 @@ with (root / "lorie-app/proguard-rules.pro").open("a") as rules:
         android:requestLegacyExternalStorage="true">
         <meta-data android:name="com.samsung.android.multidisplay.keep_process_alive" android:value="false" />
         <activity
-            android:name="com.termux.app.TerminalActivity"
+            android:name="com.termux.app.HomeActivity"
             android:exported="true"
             android:launchMode="singleTask"
-            android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
-            android:configChanges="orientation|screenSize|keyboard|keyboardHidden|screenLayout|smallestScreenSize|density|uiMode">
+            android:theme="@style/LauncherTheme"
+            android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity
+            android:name="com.termux.app.TerminalActivity"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
+            android:configChanges="orientation|screenSize|keyboard|keyboardHidden|screenLayout|smallestScreenSize|density|uiMode" />
         <service android:name="com.termux.app.TerminalService" android:exported="false" />
     </application>
 </manifest>

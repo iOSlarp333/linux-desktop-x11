@@ -1,19 +1,15 @@
 package com.termux.app;
 
-import android.Manifest;
 import android.app.Activity;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
-import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
-import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
-import android.system.Os;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
@@ -27,24 +23,13 @@ import android.widget.Toast;
 import com.termux.terminal.TerminalSession;
 import com.termux.view.TerminalView;
 import com.termux.view.TerminalViewClient;
-import com.termux.x11.MainActivity;
-import com.termux.x11.OverlayControls;
 
-import java.io.File;
 
 public class TerminalActivity extends Activity implements TerminalViewClient {
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private final File ready = new File(Bootstrap.PREFIX, "tmp/desktop-ready");
     private TerminalView terminalView, logsView;
-    private Button terminalTab, logsTab, start, ctrlKey;
+    private Button terminalTab, logsTab, ctrlKey;
     private boolean showLogs, ctrl, installed;
-
-    private final Runnable poll = new Runnable() {
-        @Override public void run() {
-            ready.delete();
-            handler.postDelayed(this, 1000);
-        }
-    };
 
     @Override
     protected void onCreate(Bundle state) {
@@ -59,7 +44,7 @@ public class TerminalActivity extends Activity implements TerminalViewClient {
         LinearLayout top = row(root);
         terminalTab = button(top, "Терминал", () -> select(false));
         logsTab = button(top, "Логи", () -> select(true));
-        start = button(top, "Запустить", this::startDesktop);
+        button(top, "Главная", () -> startActivity(new Intent(this, HomeActivity.class)));
 
         FrameLayout pages = new FrameLayout(this);
         root.addView(pages, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -74,15 +59,7 @@ public class TerminalActivity extends Activity implements TerminalViewClient {
         button(keys, "↓", () -> send("\u001b[B"));
         setContentView(root);
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M)
-            requestPermissions(new String[] {Manifest.permission.WRITE_EXTERNAL_STORAGE}, 1);
-
         TerminalService.activity = this;
-        OverlayControls.logSource = () -> {
-            TerminalSession session = TerminalService.logs;
-            return session == null || session.getEmulator() == null ? ""
-                    : session.getEmulator().getScreen().getTranscriptText();
-        };
         select(false);
         toast("Готовлю систему…");
         new Thread(() -> {
@@ -112,51 +89,6 @@ public class TerminalActivity extends Activity implements TerminalViewClient {
             logsView.attachSession(TerminalService.logs);
     }
 
-    private void startDesktop() {
-        if (!installed)
-            return;
-        if (TerminalService.logs != null && TerminalService.logs.isRunning()) {
-            openDesktop();
-            return;
-        }
-        if (!linkStorage()) {
-            toast("Разреши доступ к файлам и нажми ещё раз");
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M)
-                requestPermissions(new String[] {Manifest.permission.WRITE_EXTERNAL_STORAGE}, 1);
-            return;
-        }
-        ready.delete();
-        TerminalService.logs = TerminalService.create(this, "-c", "bash \"$HOME/.desktop/start.sh\"");
-        logsView.attachSession(TerminalService.logs);
-        select(true);
-        // Give the hidden terminal view a moment to get its size: that starts the script.
-        handler.postDelayed(this::openDesktop, 500);
-    }
-
-    private boolean linkStorage() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
-                && checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED)
-            return false;
-        File dir = new File(Bootstrap.HOME, "storage");
-        dir.mkdirs();
-        File link = new File(dir, "downloads");
-        if (!link.exists()) {
-            try {
-                Os.symlink(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).getPath(),
-                        link.getPath());
-            } catch (Exception e) {
-                toast("Нет доступа к Загрузкам: " + e.getMessage());
-                return false;
-            }
-        }
-        return true;
-    }
-
-    private void openDesktop() {
-        hideKeyboard();
-        startActivity(new Intent(this, MainActivity.class));
-    }
-
     private void select(boolean logs) {
         showLogs = logs;
         TerminalSession session = TerminalService.terminal;
@@ -182,13 +114,9 @@ public class TerminalActivity extends Activity implements TerminalViewClient {
     @Override
     protected void onResume() {
         super.onResume();
-        handler.post(poll);
-    }
-
-    @Override
-    protected void onPause() {
-        handler.removeCallbacks(poll);
-        super.onPause();
+        TerminalService.activity = this;
+        if (installed && TerminalService.logs != null)
+            logsView.attachSession(TerminalService.logs);
     }
 
     @Override
