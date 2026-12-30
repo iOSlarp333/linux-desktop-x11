@@ -272,7 +272,7 @@ public class HomeActivity extends AppCompatActivity {
         text(form, "KDE Plasma тяжёлая и в proot может работать нестабильно.", 12, false, R.color.ld_muted);
 
         MaterialSwitch gpu = new MaterialSwitch(this);
-        gpu.setText("Ускорение GPU Adreno (Debian и Ubuntu)");
+        gpu.setText("Ускорение GPU Adreno (кроме Kali)");
         gpu.setChecked(true);
         form.addView(gpu);
 
@@ -286,7 +286,7 @@ public class HomeActivity extends AppCompatActivity {
             String typed = name.getText() == null ? "" : name.getText().toString().trim();
             system.name = typed.isEmpty() ? system.imageName() : typed;
             system.gpu = gpu.isChecked()
-                    && (system.image.startsWith("debian") || system.image.startsWith("ubuntu"));
+                    && !system.image.startsWith("kali");
             distros.add(system);
             if (running())
                 toast("Система добавлена. Выбрать её можно после остановки текущей.");

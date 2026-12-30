@@ -78,20 +78,49 @@ if ! run sh -c "command -v $SESSION" >/dev/null 2>&1; then
     fi
 fi
 
-if [ "$WANT_GPU" = 1 ] && [ $FAMILY = debian ] && ! run test -e /usr/lib/aarch64-linux-gnu/dri/kgsl_dri.so >/dev/null 2>&1; then
-    echo "== Ставлю драйвер Adreno"
+# Метка /etc/adreno-driver значит, что драйвер уже стоит (на Debian старых версий метки нет).
+has_driver() { run sh -c 'test -e /etc/adreno-driver || test -e /usr/lib/aarch64-linux-gnu/dri/kgsl_dri.so' >/dev/null 2>&1; }
+
+if [ "$WANT_GPU" = 1 ] && ! has_driver; then
     case $IMAGE in
-        debian*) BUILD=debian_trixie ;;
-        ubuntu*) BUILD=ubuntu_noble ;;
-        *) BUILD= ;;
+        debian*)     ASSET='debian_trixie_arm64\.tar\.gz' ;;
+        ubuntu*)     ASSET='ubuntu_noble_arm64\.tar\.gz' ;;
+        fedora*)     ASSET="fedora_$(run sh -c '. /etc/os-release; echo $VERSION_ID' | tr -dc 0-9)_arm64\.tar\.gz" ;;
+        *archlinux*) ASSET='archlinux_arm64\.tar' ;;
+        *)           ASSET= ;;
     esac
-    [ -z "$BUILD" ] || run bash -c "set -e -o pipefail
-        DEBIAN_FRONTEND=noninteractive apt-get install -y curl ca-certificates libgl1-mesa-dri libglx-mesa0 libegl-mesa0 mesa-vulkan-drivers
-        URL=\$(curl -fsSL https://api.github.com/repos/lfdevs/mesa-for-android-container/releases/latest | grep -o 'https://[^\"]*${BUILD}_arm64\.tar\.gz' | head -n 1)
-        curl -fL -o /tmp/mesa.tar.gz \"\$URL\"
-        tar -xzf /tmp/mesa.tar.gz -C /
-        ldconfig
-        rm /tmp/mesa.tar.gz" || echo "Драйвер не установился, продолжаю без ускорения"
+    if [ -n "$ASSET" ]; then
+        echo "== Ставлю драйвер Adreno"
+        run env ASSET="$ASSET" FAMILY="$FAMILY" bash -c '
+            set -e -o pipefail
+            case $FAMILY in
+                debian) DEBIAN_FRONTEND=noninteractive apt-get install -y curl ca-certificates libgl1-mesa-dri libglx-mesa0 libegl-mesa0 mesa-vulkan-drivers ;;
+                fedora) dnf install -y curl tar gzip mesa-dri-drivers mesa-libGL mesa-libEGL mesa-vulkan-drivers ;;
+                arch)   pacman -S --noconfirm --needed curl mesa vulkan-freedreno ;;
+            esac
+            URL=$(curl -fsSL https://api.github.com/repos/lfdevs/mesa-for-android-container/releases/latest | grep -o "https://[^\"]*$ASSET\"" | head -n 1 | tr -d "\"")
+            [ -n "$URL" ] || { echo "Нет сборки драйвера для этой версии системы"; exit 1; }
+            DIR=$(mktemp -d)
+            curl -fL -o "$DIR/driver" "$URL"
+            if [ $FAMILY = arch ]; then
+                mkdir "$DIR/packages"
+                tar -xf "$DIR/driver" -C "$DIR/packages"
+                FILES=$(find "$DIR/packages" -name "*.pkg.tar.xz")
+                pacman -U --noconfirm $FILES
+                # Чтобы обновление системы не заменило драйвер обычным.
+                NAMES=$(pacman -Qqp $FILES | tr "\n" " ")
+                grep -q "^IgnorePkg = .*mesa" /etc/pacman.conf || sed -i "/^\[options\]/a IgnorePkg = $NAMES" /etc/pacman.conf
+            else
+                tar -xzf "$DIR/driver" --keep-directory-symlink -C /
+                ldconfig
+                if [ $FAMILY = fedora ] && ! grep -q "^excludepkgs=" /etc/dnf/dnf.conf; then
+                    echo "excludepkgs=mesa*" >> /etc/dnf/dnf.conf
+                fi
+            fi
+            rm -rf "$DIR"
+            touch /etc/adreno-driver
+        ' || echo "Драйвер не установился, продолжаю без ускорения"
+    fi
 fi
 
 # Ярлык общей папки на рабочем столе.
@@ -113,7 +142,7 @@ done
 [ -S "$TMPDIR/.X11-unix/X0" ] || { echo "X-сервер не запустился"; false; }
 
 GPU=()
-if [ "$WANT_GPU" = 1 ] && run test -e /usr/lib/aarch64-linux-gnu/dri/kgsl_dri.so >/dev/null 2>&1; then
+if [ "$WANT_GPU" = 1 ] && has_driver; then
     GPU=(MESA_LOADER_DRIVER_OVERRIDE=kgsl)
 fi
 

@@ -69,6 +69,15 @@ final class Distros {
             old.gpu = true;
             add(old);
         }
+        // Fedora and Arch were saved without acceleration before there was a driver step for them.
+        if (!store.getBoolean("gpuFedoraArch", false)) {
+            List<System> list = all();
+            for (System s : list)
+                if (s.image.startsWith("fedora") || s.image.contains("archlinux"))
+                    s.gpu = true;
+            save(list);
+            store.edit().putBoolean("gpuFedoraArch", true).apply();
+        }
     }
 
     List<System> all() {
