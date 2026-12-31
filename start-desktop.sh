@@ -13,6 +13,7 @@ case $DESKTOP in
     lxqt) SESSION=startlxqt ;;
     mate) SESSION=mate-session ;;
     kde)  SESSION=startplasma-x11 ;;
+    openbox) SESSION=openbox-session ;;
     *) echo "Неизвестная оболочка: $DESKTOP"; false ;;
 esac
 
@@ -31,6 +32,8 @@ case $FAMILY-$DESKTOP in
     fedora-lxqt) PACKAGES="lxqt-session lxqt-panel lxqt-config openbox pcmanfm-qt qterminal lxqt-qtplugin dbus-x11" ;;
     fedora-mate) PACKAGES="mate-session-manager mate-settings-daemon mate-panel marco caja mate-terminal dbus-x11" ;;
     fedora-kde)  PACKAGES="plasma-desktop plasma-workspace-x11 kwin-x11 konsole dbus-x11" ;;
+    debian-openbox|fedora-openbox) PACKAGES="openbox tint2 pcmanfm lxterminal dbus-x11" ;;
+    arch-openbox) PACKAGES="openbox tint2 pcmanfm-gtk3 lxterminal ttf-dejavu dbus" ;;
     arch-xfce) PACKAGES="xfce4 xfce4-terminal dbus" ;;
     arch-lxqt) PACKAGES="lxqt openbox qterminal dbus" ;;
     arch-mate) PACKAGES="mate mate-terminal dbus" ;;
@@ -127,7 +130,7 @@ fi
 run sh -c 'mkdir -p /mnt/shared /root/Desktop; [ -e /root/Desktop/Shared ] || ln -s /mnt/shared /root/Desktop/Shared' || true
 
 # Прозрачность в LXQt рисует отдельный композитор.
-if [ "$FX" = 1 ] && [ "$DESKTOP" = lxqt ] && ! run sh -c 'command -v picom' >/dev/null 2>&1; then
+if [ "$FX" = 1 ] && { [ "$DESKTOP" = lxqt ] || [ "$DESKTOP" = openbox ]; } && ! run sh -c 'command -v picom' >/dev/null 2>&1; then
     echo "== Ставлю композитор picom"
     case $FAMILY in
         debian) run bash -c "DEBIAN_FRONTEND=noninteractive apt-get install -y picom" || true ;;
@@ -161,16 +164,36 @@ case $1 in
         xf use_compositing bool $COMP ;;
     mate-session)
         gsettings set org.mate.Marco.general compositing-manager $COMP 2>/dev/null || true
-        gsettings set org.mate.interface enable-animations false 2>/dev/null || true ;;
+        gsettings set org.mate.interface enable-animations true 2>/dev/null || true ;;
     startplasma-x11)
         for tool in kwriteconfig6 kwriteconfig5; do
             command -v $tool >/dev/null || continue
             $tool --file kwinrc --group Compositing --key Enabled $COMP
-            $tool --file kdeglobals --group KDE --key AnimationDurationFactor 0
+            $tool --file kdeglobals --group KDE --key AnimationDurationFactor 1
             $tool --file baloofilerc --group "Basic Settings" --key Indexing-Enabled false
             break
         done ;;
     startlxqt)
+        if [ "$COMP" = true ] && command -v picom >/dev/null; then
+            (sleep 4; exec picom --backend xrender) &
+        fi ;;
+    openbox-session)
+        conf="$HOME/.config/openbox"
+        mkdir -p "$conf"
+        [ -e "$conf/autostart" ] || echo 'tint2 &' > "$conf/autostart"
+        [ -e "$conf/menu.xml" ] || cat > "$conf/menu.xml" <<'MENU'
+<?xml version="1.0" encoding="UTF-8"?>
+<openbox_menu xmlns="http://openbox.org/3.4/menu">
+  <menu id="root-menu" label="Openbox">
+    <item label="Terminal"><action name="Execute"><command>lxterminal</command></action></item>
+    <item label="Files"><action name="Execute"><command>pcmanfm</command></action></item>
+    <menu id="client-list-menu"/>
+    <separator/>
+    <item label="Reconfigure"><action name="Reconfigure"/></item>
+    <item label="Exit"><action name="Exit"/></item>
+  </menu>
+</openbox_menu>
+MENU
         if [ "$COMP" = true ] && command -v picom >/dev/null; then
             (sleep 4; exec picom --backend xrender) &
         fi ;;

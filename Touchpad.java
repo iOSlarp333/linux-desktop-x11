@@ -40,12 +40,23 @@ final class Touchpad {
         this.density = activity.getResources().getDisplayMetrics().density;
     }
 
+    private boolean passing;
+
     /** Returns false for mouse and stylus input, which keeps the original handling. */
     boolean handle(View view, MotionEvent e) {
         if (!e.isFromSource(InputDevice.SOURCE_TOUCHSCREEN) || e.getToolType(0) != MotionEvent.TOOL_TYPE_FINGER)
             return false;
 
         int action = e.getActionMasked();
+        // With the Winlator controls off only the swipe from the left edge is taken here.
+        if (action == MotionEvent.ACTION_DOWN)
+            passing = e.getX() >= 24 * density && !activity.getSharedPreferences("overlay", 0)
+                    .getBoolean("winlatorTouch", true);
+        if (passing) {
+            if (action == MotionEvent.ACTION_DOWN)
+                release();
+            return false;
+        }
         int index = e.getActionIndex();
         int id = e.getPointerId(index);
         switch (action) {

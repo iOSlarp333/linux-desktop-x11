@@ -24,7 +24,8 @@ final class Distros {
             {"xfce", "XFCE"},
             {"lxqt", "LXQt"},
             {"mate", "MATE"},
-            {"kde", "KDE Plasma"}};
+            {"kde", "KDE Plasma"},
+            {"openbox", "Openbox"}};
 
     static final class System {
         String id, name, image, desktop;

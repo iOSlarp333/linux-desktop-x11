@@ -37,7 +37,6 @@ import com.google.android.material.materialswitch.MaterialSwitch;
 import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
 import com.termux.terminal.TerminalSession;
-import com.termux.x11.LoriePreferences;
 import com.termux.x11.MainActivity;
 import com.termux.x11.OverlayControls;
 import com.termux.x11.app.R;
@@ -94,7 +93,7 @@ public class HomeActivity extends AppCompatActivity {
             if (item.getItemId() == 2 && installed)
                 startActivity(new Intent(this, TerminalActivity.class));
             else if (item.getItemId() == 3)
-                startActivity(new Intent(this, LoriePreferences.class).setAction(Intent.ACTION_MAIN));
+                startActivity(new Intent(this, SettingsActivity.class));
             // "Systems" is the only page that lives here.
             return item.getItemId() == 1;
         });
@@ -107,6 +106,7 @@ public class HomeActivity extends AppCompatActivity {
                     : session.getEmulator().getScreen().getTranscriptText();
         };
 
+        SettingsActivity.migrate(this);
         requestStorage();
         render();
         new Thread(() -> {

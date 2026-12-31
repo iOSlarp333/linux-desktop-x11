@@ -194,7 +194,7 @@ public final class OverlayControls {
                 case 6: store.edit().putBoolean("doubleTapRight", !doubleTapRight()).apply(); break;
                 case 7: chooseSpeed(); break;
                 case 8:
-                    activity.startActivity(new Intent(activity, LoriePreferences.class).setAction(Intent.ACTION_MAIN));
+                    activity.startActivity(new Intent().setClassName(activity, "com.termux.app.SettingsActivity"));
                     break;
                 default:
                     activity.startActivity(new Intent()

@@ -14,9 +14,9 @@ def replace(path, old, new):
 
 main = JAVA / "MainActivity.java"
 
-# Bottom extra keys bar is never shown.
-replace(main, "boolean showNow = !isInPictureInPictureMode &&",
-        "boolean showNow = false && !isInPictureInPictureMode &&")
+# The extra keys bar is off by default, the settings screen can turn it on.
+replace(BASE / "res/xml/preferences.xml", 'app:key="showAdditionalKbd" app:defaultValue="true"',
+        'app:key="showAdditionalKbd" app:defaultValue="false"')
 
 # Overlay controls and the left edge swipe menu.
 replace(main, "    TouchInputHandler mInputHandler;",
@@ -50,6 +50,17 @@ replace(BASE / "res/xml/preferences.xml", 'app:key="displayScale" app:defaultVal
 
 replace(BASE / "res/xml/preferences.xml", 'app:key="fullscreen" app:defaultValue="false"',
         'app:key="fullscreen" app:defaultValue="true"')
+
+# Every "open preferences" entry of the X server leads to the application's own settings screen.
+import re
+links = 0
+for source in (main, JAVA / "input/TouchInputHandler.java", JAVA / "utils/TermuxX11ExtraKeys.java"):
+    text, count = re.subn(r"new Intent\((\w+), LoriePreferences\.class\)(\s*\{\{.*?\}\})?",
+                          r'new Intent().setClassName(\1, "com.termux.app.SettingsActivity")', source.read_text(), flags=re.S)
+    source.write_text(text)
+    links += count
+if links != 4:
+    raise SystemExit(f"expected 4 settings links, got {links}")
 
 for name in ("OverlayControls.java", "Touchpad.java", "LoadingView.java"):
     shutil.copy(pathlib.Path(__file__).with_name(name), JAVA / name)
@@ -99,7 +110,7 @@ replace(app, "implementation project(':lorie')",
         "    implementation 'com.google.android.material:material:1.12.0'")
 
 (root / "lorie-app/src/main/java/com/termux/app").mkdir(parents=True, exist_ok=True)
-for name in ("Bootstrap.java", "TerminalService.java", "TerminalActivity.java", "HomeActivity.java", "Distros.java"):
+for name in ("Bootstrap.java", "TerminalService.java", "TerminalActivity.java", "HomeActivity.java", "Distros.java", "SettingsActivity.java"):
     shutil.copy(here / name, root / "lorie-app/src/main/java/com/termux/app" / name)
 (root / "lorie-app/src/main/assets").mkdir(parents=True, exist_ok=True)
 shutil.copy(here / "start-desktop.sh", root / "lorie-app/src/main/assets/start-desktop.sh")
@@ -139,6 +150,10 @@ with (root / "lorie-app/proguard-rules.pro").open("a") as rules:
             android:launchMode="singleTask"
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
             android:configChanges="orientation|screenSize|keyboard|keyboardHidden|screenLayout|smallestScreenSize|density|uiMode" />
+        <activity
+            android:name="com.termux.app.SettingsActivity"
+            android:exported="false"
+            android:theme="@style/LauncherTheme" />
         <service android:name="com.termux.app.TerminalService" android:exported="false" />
     </application>
 </manifest>
