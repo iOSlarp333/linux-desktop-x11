@@ -4,6 +4,11 @@ import android.annotation.SuppressLint;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
+import android.content.res.ColorStateList;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
+import android.view.animation.DecelerateInterpolator;
+import android.widget.ScrollView;
 import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.Rect;
@@ -53,6 +58,8 @@ public final class OverlayControls {
     private boolean editing;
     private JSONObject selected;
     private LinearLayout toolbar;
+    private FrameLayout drawer;
+    private LinearLayout panel;
 
     OverlayControls(MainActivity activity, ViewGroup root) {
         this.activity = activity;
@@ -75,7 +82,11 @@ public final class OverlayControls {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
                 v.setSystemGestureExclusionRects(Collections.singletonList(new Rect(0, 0, dp(32), b - t)));
             if (r - l != or - ol || b - t != ob - ot)
-                v.post(this::show);
+                v.post(() -> {
+                    show();
+                    if (drawer != null)
+                        drawer.bringToFront();
+                });
         });
     }
 
@@ -170,45 +181,141 @@ public final class OverlayControls {
     // Menu
 
     void showMenu() {
-        String[] menu = {"Выбрать пресет", "Редактировать пресет", "Новый пресет", "Удалить пресет",
-                "Клавиатура телефона",
-                "Логи поверх экрана: " + (store.getBoolean("log", true) ? "вкл" : "выкл"),
-                "Двойной тап = ПКМ: " + (doubleTapRight() ? "вкл" : "выкл"),
-                "Скорость курсора: " + store.getInt("speed", 100) + "%",
-                "Настройки", "Терминал", "Главный экран"};
-        new AlertDialog.Builder(activity).setTitle("Управление").setItems(menu, (d, which) -> {
-            switch (which) {
-                case 0: choosePreset(); break;
-                case 1: setEditing(true); break;
-                case 2: newPreset(); break;
-                case 3: deletePreset(); break;
-                case 4: {
-                    LorieView view = activity.getLorieView();
-                    view.postDelayed(() -> {
-                        view.requestFocus();
-                        view.setKeyboardVisible(true);
-                    }, 300);
-                    break;
-                }
-                case 5: store.edit().putBoolean("log", !store.getBoolean("log", true)).apply(); break;
-                case 6: store.edit().putBoolean("doubleTapRight", !doubleTapRight()).apply(); break;
-                case 7: chooseSpeed(); break;
-                case 8:
-                    activity.startActivity(new Intent().setClassName(activity, "com.termux.app.SettingsActivity"));
-                    break;
-                default:
-                    activity.startActivity(new Intent()
-                            .setClassName(activity, which == 9 ? "com.termux.app.TerminalActivity" : "com.termux.app.HomeActivity")
-                            .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
-            }
-        }).show();
+        if (drawer != null)
+            return;
+        releaseAll();
+        drawer = new FrameLayout(activity);
+        View scrim = new View(activity);
+        scrim.setBackgroundColor(0x99000000);
+        scrim.setOnClickListener(v -> closeMenu(null));
+        scrim.setAlpha(0);
+        drawer.addView(scrim, new FrameLayout.LayoutParams(-1, -1));
+
+        int width = Math.min(dp(320), Math.round(root.getWidth() * 0.86f));
+        ScrollView scroll = new ScrollView(activity);
+        GradientDrawable back = new GradientDrawable();
+        back.setColor(0xF2171a26);
+        float r = dp(28);
+        back.setCornerRadii(new float[]{0, 0, r, r, r, r, 0, 0});
+        scroll.setBackground(back);
+        scroll.setClipToOutline(true);
+        // Touches between the tiles must not close the menu.
+        scroll.setClickable(true);
+        panel = new LinearLayout(activity);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(16), dp(20), dp(16), dp(20));
+        scroll.addView(panel);
+        drawer.addView(scroll, new FrameLayout.LayoutParams(width, -1, Gravity.START));
+        root.addView(drawer, new FrameLayout.LayoutParams(-1, -1));
+        fillMenu();
+
+        scroll.setTranslationX(-width);
+        scroll.animate().translationX(0).setDuration(300).setInterpolator(new DecelerateInterpolator(2f)).start();
+        scrim.animate().alpha(1).setDuration(300).start();
+        for (int i = 0; i < panel.getChildCount(); i++) {
+            View item = panel.getChildAt(i);
+            item.setAlpha(0);
+            item.setTranslationX(-dp(40));
+            item.animate().alpha(1).translationX(0).setStartDelay(60 + 25L * i).setDuration(220).start();
+        }
+    }
+
+    private void closeMenu(Runnable then) {
+        final FrameLayout closing = drawer;
+        if (closing == null)
+            return;
+        drawer = null;
+        View scrim = closing.getChildAt(0), side = closing.getChildAt(1);
+        scrim.animate().alpha(0).setDuration(200).start();
+        side.animate().translationX(-side.getWidth()).setDuration(200).withEndAction(() -> {
+            root.removeView(closing);
+            if (then != null)
+                then.run();
+        }).start();
+    }
+
+    private void fillMenu() {
+        panel.removeAllViews();
+        heading("Управление", 24, 0xffe4e6f4);
+        heading("Пресет: " + presets.optJSONObject(current).optString("name"), 13, 0xffa8adc4);
+
+        section("Кнопки на экране");
+        tile("Выбрать пресет", false, () -> closeMenu(this::choosePreset));
+        tile("Редактировать пресет", false, () -> closeMenu(() -> setEditing(true)));
+        tile("Новый пресет", false, () -> closeMenu(this::newPreset));
+        tile("Удалить пресет", false, () -> closeMenu(this::deletePreset));
+
+        section("Ввод и вид");
+        tile("Клавиатура телефона", false, () -> closeMenu(() -> {
+            LorieView view = activity.getLorieView();
+            view.requestFocus();
+            view.setKeyboardVisible(true);
+        }));
+        boolean logs = store.getBoolean("log", true);
+        tile("Логи поверх экрана", logs, () -> {
+            store.edit().putBoolean("log", !logs).apply();
+            updateLog.run();
+            log.removeCallbacks(updateLog);
+            log.postDelayed(updateLog, 1000);
+            fillMenu();
+        });
+        tile("Двойной тап = ПКМ", doubleTapRight(), () -> {
+            store.edit().putBoolean("doubleTapRight", !doubleTapRight()).apply();
+            fillMenu();
+        });
+        tile("Скорость курсора: " + store.getInt("speed", 100) + "%", false, () -> closeMenu(this::chooseSpeed));
+
+        section("Приложение");
+        tile("Настройки", false, () -> open("com.termux.app.SettingsActivity"));
+        tile("Терминал и логи", false, () -> open("com.termux.app.TerminalActivity"));
+        tile("Главный экран", false, () -> open("com.termux.app.HomeActivity"));
+    }
+
+    private void open(String screen) {
+        closeMenu(() -> activity.startActivity(new Intent().setClassName(activity, screen)
+                .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)));
+    }
+
+    private TextView heading(String text, int size, int color) {
+        TextView view = new TextView(activity);
+        view.setText(text);
+        view.setTextSize(size);
+        view.setTextColor(color);
+        view.setPadding(dp(6), dp(2), dp(6), dp(2));
+        panel.addView(view, new LinearLayout.LayoutParams(-1, -2));
+        return view;
+    }
+
+    private void section(String name) {
+        heading(name, 13, 0xffb4c5ff).setPadding(dp(6), dp(18), 0, dp(4));
+    }
+
+    private void tile(String text, boolean on, Runnable action) {
+        TextView view = new TextView(activity);
+        view.setText(on ? "✓  " + text : text);
+        view.setTextSize(15);
+        view.setGravity(Gravity.CENTER_VERTICAL);
+        view.setPadding(dp(18), 0, dp(18), 0);
+        view.setTextColor(on ? 0xff0b2a6f : 0xffe4e6f4);
+        GradientDrawable shape = new GradientDrawable();
+        shape.setColor(on ? 0xffb4c5ff : 0xff252c46);
+        shape.setCornerRadius(dp(18));
+        view.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33ffffff), shape, null));
+        view.setOnClickListener(v -> action.run());
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(52));
+        params.topMargin = dp(6);
+        panel.addView(view, params);
+    }
+
+    private AlertDialog.Builder dialog() {
+        return new AlertDialog.Builder(activity, android.R.style.Theme_DeviceDefault_Dialog_Alert);
     }
 
     private void choosePreset() {
         String[] names = new String[presets.length()];
         for (int i = 0; i < names.length; i++)
             names[i] = presets.optJSONObject(i).optString("name");
-        new AlertDialog.Builder(activity).setTitle("Пресет").setSingleChoiceItems(names, current, (d, which) -> {
+        dialog().setTitle("Пресет").setSingleChoiceItems(names, current, (d, which) -> {
             setEditing(false);
             current = which;
             save();
@@ -221,7 +328,7 @@ public final class OverlayControls {
         EditText name = new EditText(activity);
         name.setInputType(InputType.TYPE_CLASS_TEXT);
         name.setText("Мой пресет " + (presets.length() - 3));
-        new AlertDialog.Builder(activity).setTitle("Название пресета").setView(name)
+        dialog().setTitle("Название пресета").setView(name)
                 .setPositiveButton("Создать", (d, w) -> {
                     presets.put(preset(name.getText().toString()));
                     current = presets.length() - 1;
@@ -233,11 +340,11 @@ public final class OverlayControls {
 
     private void deletePreset() {
         if (current == 0) {
-            new AlertDialog.Builder(activity).setMessage("Пресет «Без кнопок» удалить нельзя.")
+            dialog().setMessage("Пресет «Без кнопок» удалить нельзя.")
                     .setPositiveButton("OK", null).show();
             return;
         }
-        new AlertDialog.Builder(activity)
+        dialog()
                 .setMessage("Удалить пресет «" + presets.optJSONObject(current).optString("name") + "»?")
                 .setPositiveButton("Удалить", (d, w) -> {
                     setEditing(false);
@@ -254,7 +361,7 @@ public final class OverlayControls {
         String[] labels = new String[values.length];
         for (int i = 0; i < values.length; i++)
             labels[i] = values[i] + "%";
-        new AlertDialog.Builder(activity).setTitle("Скорость курсора").setItems(labels,
+        dialog().setTitle("Скорость курсора").setItems(labels,
                 (d, which) -> store.edit().putInt("speed", Integer.parseInt(values[which])).apply()).show();
     }
 
@@ -318,7 +425,7 @@ public final class OverlayControls {
             names.add("F" + f);
             codes.add(new int[] {KEY, KeyEvent.KEYCODE_F1 + f - 1});
         }
-        new AlertDialog.Builder(activity).setTitle("Новая кнопка").setItems(names.toArray(new String[0]), (d, which) -> {
+        dialog().setTitle("Новая кнопка").setItems(names.toArray(new String[0]), (d, which) -> {
             selected = button(names.get(which), codes.get(which)[0], codes.get(which)[1], .5, .5);
             items().put(selected);
             save();

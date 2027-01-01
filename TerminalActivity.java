@@ -5,7 +5,7 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
-import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -15,20 +15,27 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
 import android.view.inputmethod.InputMethodManager;
-import android.widget.Button;
+import android.view.Gravity;
+import android.view.animation.DecelerateInterpolator;
+import android.widget.HorizontalScrollView;
+import android.widget.TextView;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.Toast;
 
+import com.termux.terminal.TerminalColors;
 import com.termux.terminal.TerminalSession;
 import com.termux.view.TerminalView;
 import com.termux.view.TerminalViewClient;
+import com.termux.x11.app.R;
+
+import java.util.Properties;
 
 
 public class TerminalActivity extends Activity implements TerminalViewClient {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private TerminalView terminalView, logsView;
-    private Button terminalTab, logsTab, ctrlKey;
+    private TextView terminalTab, logsTab, ctrlKey;
     private boolean showLogs, ctrl, installed;
 
     @Override
@@ -36,28 +43,69 @@ public class TerminalActivity extends Activity implements TerminalViewClient {
         super.onCreate(state);
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
 
+        applyColors();
+        getWindow().setStatusBarColor(getColor(R.color.ld_surface));
+        getWindow().setNavigationBarColor(getColor(R.color.ld_surface));
+
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Color.BLACK);
+        root.setBackgroundColor(getColor(R.color.ld_surface));
         root.setFitsSystemWindows(true);
 
-        LinearLayout top = row(root);
-        terminalTab = button(top, "Терминал", () -> select(false));
-        logsTab = button(top, "Логи", () -> select(true));
-        button(top, "Главная", () -> startActivity(new Intent(this, HomeActivity.class)));
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(dp(16), dp(12), dp(12), dp(4));
+        TextView title = new TextView(this);
+        title.setText("Терминал");
+        title.setTextSize(24);
+        title.setTextColor(getColor(R.color.ld_on_surface));
+        header.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        header.addView(pill("Главная", () -> startActivity(new Intent(this, HomeActivity.class))));
+        root.addView(header, new LinearLayout.LayoutParams(-1, -2));
+
+        LinearLayout tabs = new LinearLayout(this);
+        tabs.setPadding(dp(4), dp(4), dp(4), dp(4));
+        tabs.setBackground(round(R.color.ld_nav, 26));
+        terminalTab = pill("Оболочка", () -> select(false));
+        logsTab = pill("Логи", () -> select(true));
+        tabs.addView(terminalTab, new LinearLayout.LayoutParams(0, dp(44), 1));
+        tabs.addView(logsTab, new LinearLayout.LayoutParams(0, dp(44), 1));
+        LinearLayout.LayoutParams tabsAt = new LinearLayout.LayoutParams(-1, -2);
+        tabsAt.setMargins(dp(12), dp(8), dp(12), dp(8));
+        root.addView(tabs, tabsAt);
 
         FrameLayout pages = new FrameLayout(this);
-        root.addView(pages, new LinearLayout.LayoutParams(-1, 0, 1));
+        pages.setBackground(round(R.color.ld_card, 20));
+        pages.setPadding(dp(10), dp(10), dp(10), dp(10));
+        LinearLayout.LayoutParams pagesAt = new LinearLayout.LayoutParams(-1, 0, 1);
+        pagesAt.setMargins(dp(12), 0, dp(12), 0);
+        root.addView(pages, pagesAt);
         terminalView = view(pages);
         logsView = view(pages);
 
-        LinearLayout keys = row(root);
-        button(keys, "Esc", () -> send("\u001b"));
-        button(keys, "Tab", () -> send("\t"));
-        ctrlKey = button(keys, "Ctrl", () -> setCtrl(!ctrl));
-        button(keys, "↑", () -> send("\u001b[A"));
-        button(keys, "↓", () -> send("\u001b[B"));
+        HorizontalScrollView keyScroll = new HorizontalScrollView(this);
+        keyScroll.setHorizontalScrollBarEnabled(false);
+        LinearLayout keys = new LinearLayout(this);
+        keys.setPadding(dp(8), dp(8), dp(8), dp(8));
+        keyScroll.addView(keys);
+        key(keys, "Esc", () -> send("\u001b"));
+        key(keys, "Tab", () -> send("\t"));
+        ctrlKey = key(keys, "Ctrl", () -> setCtrl(!ctrl));
+        key(keys, "↑", () -> send("\u001b[A"));
+        key(keys, "↓", () -> send("\u001b[B"));
+        key(keys, "←", () -> send("\u001b[D"));
+        key(keys, "→", () -> send("\u001b[C"));
+        key(keys, "/", () -> send("/"));
+        key(keys, "-", () -> send("-"));
+        key(keys, "|", () -> send("|"));
+        key(keys, "Вставить", () -> paste(current().getCurrentSession()));
+        root.addView(keyScroll, new LinearLayout.LayoutParams(-1, -2));
         setContentView(root);
+
+        // The page slides up softly when the screen opens.
+        pages.setAlpha(0);
+        pages.setTranslationY(dp(24));
+        pages.animate().alpha(1).translationY(0).setDuration(280).setInterpolator(new DecelerateInterpolator()).start();
 
         TerminalService.activity = this;
         select(false);
@@ -99,8 +147,10 @@ public class TerminalActivity extends Activity implements TerminalViewClient {
         // INVISIBLE, not GONE: a session only starts once its view has a size.
         terminalView.setVisibility(logs ? View.INVISIBLE : View.VISIBLE);
         logsView.setVisibility(logs ? View.VISIBLE : View.INVISIBLE);
-        terminalTab.setAlpha(logs ? 0.5f : 1f);
-        logsTab.setAlpha(logs ? 1f : 0.5f);
+        highlight(terminalTab, !logs);
+        highlight(logsTab, logs);
+        current().setAlpha(0.2f);
+        current().animate().alpha(1).setDuration(180).start();
         current().requestFocus();
     }
 
@@ -155,7 +205,7 @@ public class TerminalActivity extends Activity implements TerminalViewClient {
 
     private void setCtrl(boolean value) {
         ctrl = value;
-        ctrlKey.setAlpha(value ? 0.5f : 1f);
+        highlight(ctrlKey, value);
     }
 
     private void toast(String text) {
@@ -167,27 +217,68 @@ public class TerminalActivity extends Activity implements TerminalViewClient {
                 .hideSoftInputFromWindow(current().getWindowToken(), 0);
     }
 
-    private LinearLayout row(LinearLayout parent) {
-        LinearLayout row = new LinearLayout(this);
-        parent.addView(row, new LinearLayout.LayoutParams(-1, -2));
-        return row;
+    /** The terminal takes the launcher's colours. */
+    private void applyColors() {
+        Properties colors = new Properties();
+        String[][] scheme = {{"background", "#1c2030"}, {"foreground", "#e4e6f4"}, {"cursor", "#b4c5ff"},
+                {"color0", "#2a2f45"}, {"color1", "#ffb4ab"}, {"color2", "#7fdca0"}, {"color3", "#f2d58a"},
+                {"color4", "#9fb4ff"}, {"color5", "#d7b4ff"}, {"color6", "#8ad8e6"}, {"color7", "#e4e6f4"},
+                {"color8", "#777d99"}};
+        for (String[] color : scheme)
+            colors.put(color[0], color[1]);
+        TerminalColors.COLOR_SCHEME.updateWith(colors);
+        for (TerminalSession session : new TerminalSession[]{TerminalService.terminal, TerminalService.logs})
+            if (session != null && session.getEmulator() != null)
+                session.getEmulator().mColors.reset();
     }
 
-    private Button button(LinearLayout row, String text, Runnable action) {
-        Button button = new Button(this);
-        button.setText(text);
-        button.setAllCaps(false);
-        button.setTextColor(Color.WHITE);
-        button.setBackgroundColor(Color.rgb(32, 32, 32));
-        button.setFocusable(false);
-        button.setOnClickListener(v -> action.run());
-        row.addView(button, new LinearLayout.LayoutParams(0, -2, 1));
-        return button;
+    private GradientDrawable round(int color, int radius) {
+        GradientDrawable shape = new GradientDrawable();
+        shape.setColor(getColor(color));
+        shape.setCornerRadius(dp(radius));
+        return shape;
+    }
+
+    private TextView pill(String text, Runnable action) {
+        TextView view = new TextView(this);
+        view.setText(text);
+        view.setTextSize(15);
+        view.setGravity(Gravity.CENTER);
+        view.setPadding(dp(18), dp(10), dp(18), dp(10));
+        view.setFocusable(false);
+        highlight(view, false);
+        view.setOnClickListener(v -> {
+            v.animate().cancel();
+            v.setScaleX(0.92f);
+            v.setScaleY(0.92f);
+            v.animate().scaleX(1).scaleY(1).setDuration(160).start();
+            action.run();
+        });
+        return view;
+    }
+
+    private TextView key(LinearLayout row, String text, Runnable action) {
+        TextView view = pill(text, action);
+        view.setMinWidth(dp(52));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, dp(44));
+        params.setMargins(dp(3), 0, dp(3), 0);
+        row.addView(view, params);
+        return view;
+    }
+
+    private void highlight(TextView view, boolean on) {
+        view.setBackground(round(on ? R.color.ld_accent : R.color.ld_hero, 22));
+        view.setTextColor(getColor(on ? R.color.ld_on_accent : R.color.ld_on_surface));
+    }
+
+    private int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
     }
 
     private TerminalView view(FrameLayout pages) {
         TerminalView view = new TerminalView(this, null);
         view.setTerminalViewClient(this);
+        view.setBackgroundColor(getColor(R.color.ld_card));
         view.setTextSize(Math.round(13 * getResources().getDisplayMetrics().scaledDensity));
         view.setFocusable(true);
         view.setFocusableInTouchMode(true);
