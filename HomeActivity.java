@@ -2,6 +2,7 @@ package com.termux.app;
 
 import android.Manifest;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.graphics.drawable.GradientDrawable;
@@ -61,6 +62,8 @@ public class HomeActivity extends AppCompatActivity {
 
     @Override
     protected void onCreate(Bundle state) {
+        look = Look.current(this);
+        setTheme(Look.style(this));
         super.onCreate(state);
 
         LinearLayout root = new LinearLayout(this);
@@ -139,6 +142,11 @@ public class HomeActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        // The theme was changed on the settings screen.
+        if (look != Look.current(this)) {
+            recreate();
+            return;
+        }
         if (installed)
             render();
         handler.post(watch);
@@ -153,6 +161,8 @@ public class HomeActivity extends AppCompatActivity {
     private static boolean running() {
         return TerminalService.logs != null && TerminalService.logs.isRunning();
     }
+
+    private int look;
 
     private void render() {
         content.removeAllViews();
@@ -185,7 +195,7 @@ public class HomeActivity extends AppCompatActivity {
         text(hero, "Обмен файлами: LinuxDesktop/" + selected.id, 13, false, R.color.ld_muted);
         MaterialSwitch fx = new MaterialSwitch(this);
         fx.setText("Прозрачность и тени (может тормозить)");
-        fx.setTextColor(getColor(R.color.ld_on_surface));
+        fx.setTextColor(Look.color(this, R.color.ld_on_surface));
         fx.setChecked(selected.fx);
         // Applied when the desktop starts.
         fx.setEnabled(!running());
@@ -194,6 +204,17 @@ public class HomeActivity extends AppCompatActivity {
             selected.fx = checked;
         });
         hero.addView(fx, new LinearLayout.LayoutParams(-1, -2));
+        String[] turns = {"landscape", "portrait", "auto"};
+        String[] turnNames = {"Горизонтально", "Вертикально", "Авто"};
+        SharedPreferences x11 = getSharedPreferences(getPackageName() + "_preferences", MODE_PRIVATE);
+        int turn = Math.max(0, java.util.Arrays.asList(turns).indexOf(x11.getString("forceOrientation", "landscape")));
+        hero.addView(button("Экран: " + turnNames[turn], R.color.ld_card, R.color.ld_on_surface, () -> {
+            x11.edit().putString("forceOrientation", turns[(turn + 1) % turns.length]).apply();
+            render();
+        }), new LinearLayout.LayoutParams(-1, dp(52)));
+        hero.addView(button("Файлы и обои", R.color.ld_card, R.color.ld_on_surface,
+                () -> startActivity(new Intent(this, FilesActivity.class).putExtra("id", selected.id))),
+                new LinearLayout.LayoutParams(-1, dp(52)));
         MaterialButton play = button(running() ? "Открыть" : installedSystem ? "Запустить" : "Установить и запустить",
                 R.color.ld_accent, R.color.ld_on_accent, () -> launch(selected));
         play.setTextSize(18);
@@ -410,7 +431,7 @@ public class HomeActivity extends AppCompatActivity {
         card.setRadius(dp(28));
         card.setStrokeWidth(0);
         card.setCardElevation(0);
-        card.setCardBackgroundColor(getColor(color));
+        card.setCardBackgroundColor(Look.color(this, color));
         LinearLayout inner = new LinearLayout(this);
         inner.setOrientation(LinearLayout.VERTICAL);
         inner.setPadding(dp(20), dp(20), dp(20), dp(20));
@@ -425,7 +446,7 @@ public class HomeActivity extends AppCompatActivity {
         TextView view = new TextView(this);
         view.setText(value);
         view.setTextSize(size);
-        view.setTextColor(getColor(color));
+        view.setTextColor(Look.color(this, color));
         if (bold)
             view.setTypeface(view.getTypeface(), android.graphics.Typeface.BOLD);
         view.setPadding(0, dp(3), 0, dp(3));
@@ -435,8 +456,8 @@ public class HomeActivity extends AppCompatActivity {
     private MaterialButton button(String value, int background, int foreground, Runnable action) {
         MaterialButton button = new MaterialButton(this);
         button.setText(value);
-        button.setBackgroundTintList(ColorStateList.valueOf(getColor(background)));
-        button.setTextColor(getColor(foreground));
+        button.setBackgroundTintList(ColorStateList.valueOf(Look.color(this, background)));
+        button.setTextColor(Look.color(this, foreground));
         button.setOnClickListener(v -> action.run());
         return button;
     }

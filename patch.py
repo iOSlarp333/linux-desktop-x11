@@ -110,7 +110,7 @@ replace(app, "implementation project(':lorie')",
         "    implementation 'com.google.android.material:material:1.12.0'")
 
 (root / "lorie-app/src/main/java/com/termux/app").mkdir(parents=True, exist_ok=True)
-for name in ("Bootstrap.java", "TerminalService.java", "TerminalActivity.java", "HomeActivity.java", "Distros.java", "SettingsActivity.java"):
+for name in ("Bootstrap.java", "TerminalService.java", "TerminalActivity.java", "HomeActivity.java", "Distros.java", "SettingsActivity.java", "FilesActivity.java", "Look.java"):
     shutil.copy(here / name, root / "lorie-app/src/main/java/com/termux/app" / name)
 (root / "lorie-app/src/main/assets").mkdir(parents=True, exist_ok=True)
 shutil.copy(here / "start-desktop.sh", root / "lorie-app/src/main/assets/start-desktop.sh")
@@ -154,6 +154,10 @@ with (root / "lorie-app/proguard-rules.pro").open("a") as rules:
             android:name="com.termux.app.SettingsActivity"
             android:exported="false"
             android:theme="@style/LauncherTheme" />
+        <activity
+            android:name="com.termux.app.FilesActivity"
+            android:exported="false"
+            android:theme="@style/LauncherTheme" />
         <service android:name="com.termux.app.TerminalService" android:exported="false" />
     </application>
 </manifest>
@@ -170,4 +174,31 @@ replace(library, """            <intent-filter>
             </intent-filter>
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/lorie_shortcuts" />
 """, "")
+# The desktop opens sideways by default.
+replace(BASE / "res/xml/preferences.xml", 'app:key="forceOrientation" app:defaultValue="auto"',
+        'app:key="forceOrientation" app:defaultValue="landscape"')
+
+# The name and the icon of the X server are not shown anywhere. Its licence file stays in the sources.
+strings = BASE / "res/values/strings.xml"
+replace(strings, '<!ENTITY TERMUX_X11_APP_NAME "Termux:X11">', '<!ENTITY TERMUX_X11_APP_NAME "Linux Desktop">')
+replace(strings, '<!ENTITY TERMUX_APP_NAME "Termux">', '<!ENTITY TERMUX_APP_NAME "Linux Desktop">')
+for translated in (BASE / "res").glob("values*/strings.xml"):
+    translated.write_text(translated.read_text().replace("Termux:X11", "Linux Desktop"))
+replace(JAVA / "LorieApp.java", '.setContentTitle("Termux:X11")', '.setContentTitle("Linux Desktop")')
+replace(JAVA / "LorieApp.java", '"Termux:X11 already has', '"Linux Desktop already has')
+replace(library, 'android:label="Termux:X11 KeyInterceptor"', 'android:label="Linux Desktop: клавиатура"')
+
+foreground = (root / "lorie-app/src/main/res/drawable/ic_ld_foreground.xml").read_text()
+shutil.copy(root / "lorie-app/src/main/res/drawable/ic_ld_foreground.xml", BASE / "res/drawable/ic_ld_foreground.xml")
+(BASE / "res/drawable/ic_ld_background.xml").write_text(
+    '<shape xmlns:android="http://schemas.android.com/apk/res/android"><solid android:color="#ff252c46" /></shape>\n')
+for icon in ("lorie_ic_launcher.xml", "lorie_ic_launcher_round.xml"):
+    (BASE / "res/mipmap-anydpi-v26" / icon).write_text(
+        '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n'
+        '    <background android:drawable="@drawable/ic_ld_background" />\n'
+        '    <foreground android:drawable="@drawable/ic_ld_foreground" />\n'
+        '</adaptive-icon>\n')
+(BASE / "res/drawable/ic_x11_icon.xml").write_text(
+    foreground.replace('android:width="108dp" android:height="108dp"', 'android:width="24dp" android:height="24dp"')
+    .replace("#ffe4e6f4", "#ffffffff").replace("#ff7fdca0", "#ffffffff"))
 print("patched")

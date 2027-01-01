@@ -194,7 +194,7 @@ public final class OverlayControls {
         int width = Math.min(dp(320), Math.round(root.getWidth() * 0.86f));
         ScrollView scroll = new ScrollView(activity);
         GradientDrawable back = new GradientDrawable();
-        back.setColor(0xF2171a26);
+        back.setColor(look("nav", 0xff171a26));
         float r = dp(28);
         back.setCornerRadii(new float[]{0, 0, r, r, r, r, 0, 0});
         scroll.setBackground(back);
@@ -236,8 +236,8 @@ public final class OverlayControls {
 
     private void fillMenu() {
         panel.removeAllViews();
-        heading("Управление", 24, 0xffe4e6f4);
-        heading("Пресет: " + presets.optJSONObject(current).optString("name"), 13, 0xffa8adc4);
+        heading("Управление", 24, look("on_surface", 0xffe4e6f4));
+        heading("Пресет: " + presets.optJSONObject(current).optString("name"), 13, look("muted", 0xffa8adc4));
 
         section("Кнопки на экране");
         tile("Выбрать пресет", false, () -> closeMenu(this::choosePreset));
@@ -287,7 +287,7 @@ public final class OverlayControls {
     }
 
     private void section(String name) {
-        heading(name, 13, 0xffb4c5ff).setPadding(dp(6), dp(18), 0, dp(4));
+        heading(name, 13, look("accent", 0xffb4c5ff)).setPadding(dp(6), dp(18), 0, dp(4));
     }
 
     private void tile(String text, boolean on, Runnable action) {
@@ -296,9 +296,9 @@ public final class OverlayControls {
         view.setTextSize(15);
         view.setGravity(Gravity.CENTER_VERTICAL);
         view.setPadding(dp(18), 0, dp(18), 0);
-        view.setTextColor(on ? 0xff0b2a6f : 0xffe4e6f4);
+        view.setTextColor(on ? look("on_accent", 0xff0b2a6f) : look("on_surface", 0xffe4e6f4));
         GradientDrawable shape = new GradientDrawable();
-        shape.setColor(on ? 0xffb4c5ff : 0xff252c46);
+        shape.setColor(on ? look("accent", 0xffb4c5ff) : look("hero", 0xff252c46));
         shape.setCornerRadius(dp(18));
         view.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33ffffff), shape, null));
         view.setOnClickListener(v -> action.run());
@@ -550,5 +550,9 @@ public final class OverlayControls {
         root.addView(button, params);
         buttons.add(button);
         releases.add(up);
+    }
+
+    private int look(String key, int fallback) {
+        return activity.getSharedPreferences("look", 0).getInt(key, fallback);
     }
 }

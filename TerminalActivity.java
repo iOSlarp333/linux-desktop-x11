@@ -37,19 +37,23 @@ public class TerminalActivity extends Activity implements TerminalViewClient {
     private TerminalView terminalView, logsView;
     private TextView terminalTab, logsTab, ctrlKey;
     private boolean showLogs, ctrl, installed;
+    private int look;
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        look = Look.current(this);
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
 
         applyColors();
-        getWindow().setStatusBarColor(getColor(R.color.ld_surface));
-        getWindow().setNavigationBarColor(getColor(R.color.ld_surface));
+        if (Look.current(this) == Look.NAMES.length - 1)
+            getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
+        getWindow().setStatusBarColor(Look.color(this, R.color.ld_surface));
+        getWindow().setNavigationBarColor(Look.color(this, R.color.ld_surface));
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(getColor(R.color.ld_surface));
+        root.setBackgroundColor(Look.color(this, R.color.ld_surface));
         root.setFitsSystemWindows(true);
 
         LinearLayout header = new LinearLayout(this);
@@ -58,7 +62,7 @@ public class TerminalActivity extends Activity implements TerminalViewClient {
         TextView title = new TextView(this);
         title.setText("Терминал");
         title.setTextSize(24);
-        title.setTextColor(getColor(R.color.ld_on_surface));
+        title.setTextColor(Look.color(this, R.color.ld_on_surface));
         header.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
         header.addView(pill("Главная", () -> startActivity(new Intent(this, HomeActivity.class))));
         root.addView(header, new LinearLayout.LayoutParams(-1, -2));
@@ -164,6 +168,10 @@ public class TerminalActivity extends Activity implements TerminalViewClient {
     @Override
     protected void onResume() {
         super.onResume();
+        if (look != Look.current(this)) {
+            recreate();
+            return;
+        }
         TerminalService.activity = this;
         if (installed && TerminalService.logs != null)
             logsView.attachSession(TerminalService.logs);
@@ -220,9 +228,9 @@ public class TerminalActivity extends Activity implements TerminalViewClient {
     /** The terminal takes the launcher's colours. */
     private void applyColors() {
         Properties colors = new Properties();
-        String[][] scheme = {{"background", "#1c2030"}, {"foreground", "#e4e6f4"}, {"cursor", "#b4c5ff"},
+        String[][] scheme = {{"background", hex(R.color.ld_card)}, {"foreground", hex(R.color.ld_on_surface)}, {"cursor", hex(R.color.ld_accent)},
                 {"color0", "#2a2f45"}, {"color1", "#ffb4ab"}, {"color2", "#7fdca0"}, {"color3", "#f2d58a"},
-                {"color4", "#9fb4ff"}, {"color5", "#d7b4ff"}, {"color6", "#8ad8e6"}, {"color7", "#e4e6f4"},
+                {"color4", "#9fb4ff"}, {"color5", "#d7b4ff"}, {"color6", "#8ad8e6"}, {"color7", hex(R.color.ld_on_surface)},
                 {"color8", "#777d99"}};
         for (String[] color : scheme)
             colors.put(color[0], color[1]);
@@ -232,9 +240,13 @@ public class TerminalActivity extends Activity implements TerminalViewClient {
                 session.getEmulator().mColors.reset();
     }
 
+    private String hex(int color) {
+        return String.format("#%06x", Look.color(this, color) & 0xffffff);
+    }
+
     private GradientDrawable round(int color, int radius) {
         GradientDrawable shape = new GradientDrawable();
-        shape.setColor(getColor(color));
+        shape.setColor(Look.color(this, color));
         shape.setCornerRadius(dp(radius));
         return shape;
     }
@@ -268,7 +280,7 @@ public class TerminalActivity extends Activity implements TerminalViewClient {
 
     private void highlight(TextView view, boolean on) {
         view.setBackground(round(on ? R.color.ld_accent : R.color.ld_hero, 22));
-        view.setTextColor(getColor(on ? R.color.ld_on_accent : R.color.ld_on_surface));
+        view.setTextColor(Look.color(this, on ? R.color.ld_on_accent : R.color.ld_on_surface));
     }
 
     private int dp(int value) {
@@ -278,7 +290,7 @@ public class TerminalActivity extends Activity implements TerminalViewClient {
     private TerminalView view(FrameLayout pages) {
         TerminalView view = new TerminalView(this, null);
         view.setTerminalViewClient(this);
-        view.setBackgroundColor(getColor(R.color.ld_card));
+        view.setBackgroundColor(Look.color(this, R.color.ld_card));
         view.setTextSize(Math.round(13 * getResources().getDisplayMetrics().scaledDensity));
         view.setFocusable(true);
         view.setFocusableInTouchMode(true);

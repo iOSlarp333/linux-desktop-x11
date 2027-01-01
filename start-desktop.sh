@@ -32,8 +32,8 @@ case $FAMILY-$DESKTOP in
     fedora-lxqt) PACKAGES="lxqt-session lxqt-panel lxqt-config openbox pcmanfm-qt qterminal lxqt-qtplugin dbus-x11" ;;
     fedora-mate) PACKAGES="mate-session-manager mate-settings-daemon mate-panel marco caja mate-terminal dbus-x11" ;;
     fedora-kde)  PACKAGES="plasma-desktop plasma-workspace-x11 kwin-x11 konsole dbus-x11" ;;
-    debian-openbox|fedora-openbox) PACKAGES="openbox tint2 pcmanfm lxterminal dbus-x11" ;;
-    arch-openbox) PACKAGES="openbox tint2 pcmanfm-gtk3 lxterminal ttf-dejavu dbus" ;;
+    debian-openbox|fedora-openbox) PACKAGES="openbox tint2 pcmanfm lxterminal feh dbus-x11" ;;
+    arch-openbox) PACKAGES="openbox tint2 pcmanfm-gtk3 lxterminal feh ttf-dejavu dbus" ;;
     arch-xfce) PACKAGES="xfce4 xfce4-terminal dbus" ;;
     arch-lxqt) PACKAGES="lxqt openbox qterminal dbus" ;;
     arch-mate) PACKAGES="mate mate-terminal dbus" ;;
@@ -139,6 +139,16 @@ if [ "$FX" = 1 ] && { [ "$DESKTOP" = lxqt ] || [ "$DESKTOP" = openbox ]; } && ! 
     esac
 fi
 
+# Openbox сам обои не ставит.
+if [ "$DESKTOP" = openbox ] && ! run sh -c 'command -v feh' >/dev/null 2>&1; then
+    echo "== Ставлю программу для обоев"
+    case $FAMILY in
+        debian) run bash -c "DEBIAN_FRONTEND=noninteractive apt-get install -y feh" || true ;;
+        fedora) run bash -c "dnf install -y feh" || true ;;
+        arch)   run bash -c "pacman -S --noconfirm --needed feh" || true ;;
+    esac
+fi
+
 # Настройки под телефон применяются внутри сеанса перед стартом оболочки.
 mkdir -p "$ROOTFS/usr/local/bin"
 cat > "$ROOTFS/usr/local/bin/ld-session" <<'SESSION_SCRIPT'
@@ -198,6 +208,41 @@ MENU
             (sleep 4; exec picom --backend xrender) &
         fi ;;
 esac
+
+# Обои, выбранные в приложении: файл ~/.ld-wallpaper содержит путь к картинке.
+wallpaper() {
+    case $1 in
+        startxfce4)
+            list=$( { xfconf-query -c xfce4-desktop -l 2>/dev/null | grep '/last-image$'
+                      echo /backdrop/screen0/monitorscreen/workspace0/last-image; } | sort -u)
+            for prop in $list; do
+                xfconf-query -c xfce4-desktop -p "$prop" -n -t string -s "$2" || return 1
+                xfconf-query -c xfce4-desktop -p "${prop%last-image}image-style" -n -t int -s 5 || true
+            done ;;
+        mate-session) gsettings set org.mate.background picture-filename "$2" ;;
+        startlxqt) pcmanfm-qt --set-wallpaper="$2" --wallpaper-mode=zoom ;;
+        startplasma-x11) plasma-apply-wallpaperimage "$2" ;;
+        openbox-session) feh --bg-fill "$2" ;;
+    esac
+}
+me=$$
+(
+    sleep 6
+    done_for=
+    while kill -0 $me 2>/dev/null; do
+        image=$(cat "$HOME/.ld-wallpaper" 2>/dev/null)
+        if [ -n "$image" ] && [ "$image" != "$done_for" ] && [ -f "$image" ]; then
+            # openbox и lxqt не запоминают обои между запусками, остальные достаточно настроить один раз.
+            if [ "$image" = "$(cat "$HOME/.ld-wallpaper.applied" 2>/dev/null)" ] && [ "$1" != openbox-session ]; then
+                done_for=$image
+            elif wallpaper "$1" "$image" >/dev/null 2>&1; then
+                done_for=$image
+                echo "$image" > "$HOME/.ld-wallpaper.applied"
+            fi
+        fi
+        sleep 3
+    done
+) &
 exec "$1"
 SESSION_SCRIPT
 
@@ -222,5 +267,12 @@ if [ "$WANT_GPU" = 1 ] && has_driver; then
 fi
 
 echo "== Запускаю рабочий стол"
-proot-distro login "$ID" --shared-tmp --bind "$SHARED:/mnt/shared" -- \
+# Вся память телефона видна в Linux как /mnt/sdcard.
+BINDS=(--bind "$SHARED:/mnt/shared")
+if [ -r /storage/emulated/0 ]; then
+    BINDS+=(--bind /storage/emulated/0:/mnt/sdcard)
+    mkdir -p "$ROOTFS/root/Desktop"
+    [ -e "$ROOTFS/root/Desktop/Sdcard" ] || [ -L "$ROOTFS/root/Desktop/Sdcard" ] || ln -s /mnt/sdcard "$ROOTFS/root/Desktop/Sdcard"
+fi
+proot-distro login "$ID" --shared-tmp "${BINDS[@]}" -- \
     env DISPLAY=:0 LD_FX="$FX" "${GPU[@]}" dbus-launch --exit-with-session sh /usr/local/bin/ld-session "$SESSION"

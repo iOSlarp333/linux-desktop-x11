@@ -22,7 +22,7 @@ public class LoadingView extends LinearLayout {
     static void attach(Activity activity, View stub) {
         ViewGroup group = (ViewGroup) stub;
         group.removeAllViews();
-        group.setBackgroundColor(0xff10131c);
+        group.setBackgroundColor(activity.getSharedPreferences("look", 0).getInt("surface", 0xff10131c));
         group.addView(new LoadingView(activity), new LayoutParams(-1, -1));
     }
 
@@ -33,9 +33,9 @@ public class LoadingView extends LinearLayout {
         setPadding(dp(32), dp(16), dp(32), dp(16));
 
         addView(new Spinner(activity), new LayoutParams(dp(96), dp(96)));
-        title = label(20, 0xffe4e6f4);
+        title = label(20, look("on_surface", 0xffe4e6f4));
         title.setTypeface(Typeface.DEFAULT_BOLD);
-        detail = label(13, 0xffa8adc4);
+        detail = label(13, look("muted", 0xffa8adc4));
         detail.setMaxLines(2);
 
         LinearLayout buttons = new LinearLayout(activity);
@@ -61,11 +61,11 @@ public class LoadingView extends LinearLayout {
     private TextView link(String text, String activity) {
         TextView view = new TextView(getContext());
         view.setText(text);
-        view.setTextColor(0xffb4c5ff);
+        view.setTextColor(look("accent", 0xffb4c5ff));
         view.setTextSize(15);
         view.setPadding(dp(24), dp(12), dp(24), dp(12));
         GradientDrawable pill = new GradientDrawable();
-        pill.setColor(0xff252c46);
+        pill.setColor(look("hero", 0xff252c46));
         pill.setCornerRadius(dp(24));
         view.setBackground(pill);
         LayoutParams params = new LayoutParams(-2, -2);
@@ -125,12 +125,16 @@ public class LoadingView extends LinearLayout {
             float angle = (now % 1400) * 360f / 1400;
             float sweep = 180 + 100 * (float) Math.sin(now / 450.0);
             oval.set(stroke, stroke, getWidth() - stroke, getHeight() - stroke);
-            paint.setColor(0xffb4c5ff);
+            paint.setColor(look("accent", 0xffb4c5ff));
             canvas.drawArc(oval, angle, sweep, false, paint);
             oval.inset(dp(17), dp(17));
             paint.setColor(0xff7fdca0);
             canvas.drawArc(oval, -angle * 2, 110, false, paint);
             postInvalidateOnAnimation();
         }
+    }
+
+    private int look(String key, int fallback) {
+        return getContext().getSharedPreferences("look", 0).getInt(key, fallback);
     }
 }

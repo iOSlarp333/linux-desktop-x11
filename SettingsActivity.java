@@ -41,10 +41,14 @@ public class SettingsActivity extends AppCompatActivity {
         SharedPreferences store = x11Store(context);
         if (!store.getBoolean("ld_bar_migrated", false))
             store.edit().putBoolean("showAdditionalKbd", false).putBoolean("ld_bar_migrated", true).apply();
+        // The desktop now opens sideways unless another orientation is picked.
+        if (!store.getBoolean("ld_land_migrated", false))
+            store.edit().putString("forceOrientation", "landscape").putBoolean("ld_land_migrated", true).apply();
     }
 
     @Override
     protected void onCreate(Bundle state) {
+        setTheme(Look.style(this));
         super.onCreate(state);
         migrate(this);
         x11 = x11Store(this);
@@ -63,6 +67,15 @@ public class SettingsActivity extends AppCompatActivity {
         page.removeAllViews();
         TextView title = label(page, "Настройки", 28, R.color.ld_on_surface);
         title.setPadding(dp(4), 0, 0, 0);
+
+        section("Внешний вид");
+        row("Тема", Look.NAMES[Look.current(this)]).setOnClickListener(v ->
+                new MaterialAlertDialogBuilder(this).setTitle("Тема")
+                        .setSingleChoiceItems(Look.NAMES, Look.current(this), (dialog, which) -> {
+                            Look.choose(this, which);
+                            dialog.dismiss();
+                            recreate();
+                        }).show());
 
         section("Управление и логи");
         toggle(overlay, "winlatorTouch", "Управление как в Winlator",
@@ -87,7 +100,7 @@ public class SettingsActivity extends AppCompatActivity {
         toggle(x11, "Reseed", "Менять размер экрана при открытой клавиатуре", null, false);
         toggle(x11, "PIP", "Картинка в картинке", null, false);
         toggle(x11, "fullscreen", "Полный экран", null, true);
-        choice("forceOrientation", "Ориентация", "auto",
+        choice("forceOrientation", "Ориентация", "landscape",
                 new String[]{"auto", "portrait", "landscape", "reverse portrait", "reverse landscape"},
                 new String[]{"Авто", "Портретная", "Альбомная", "Портретная перевёрнутая", "Альбомная перевёрнутая"});
         toggle(x11, "hideCutout", "Заходить в область выреза камеры", null, false);
@@ -157,7 +170,7 @@ public class SettingsActivity extends AppCompatActivity {
                 .setMessage("Вернуть все настройки X11 к стандартным?")
                 .setNegativeButton("Отмена", null)
                 .setPositiveButton("Сбросить", (d, w) -> {
-                    x11.edit().clear().putBoolean("ld_bar_migrated", true).apply();
+                    x11.edit().clear().putBoolean("ld_bar_migrated", true).putBoolean("ld_land_migrated", true).apply();
                     rebuild();
                 }).show());
     }
@@ -176,7 +189,7 @@ public class SettingsActivity extends AppCompatActivity {
         view.setRadius(dp(24));
         view.setStrokeWidth(0);
         view.setCardElevation(0);
-        view.setCardBackgroundColor(getColor(R.color.ld_card));
+        view.setCardBackgroundColor(Look.color(this, R.color.ld_card));
         card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(16), dp(8), dp(16), dp(8));
@@ -188,7 +201,7 @@ public class SettingsActivity extends AppCompatActivity {
         TextView view = new TextView(this);
         view.setText(value);
         view.setTextSize(size);
-        view.setTextColor(getColor(color));
+        view.setTextColor(Look.color(this, color));
         parent.addView(view, new LinearLayout.LayoutParams(-1, -2));
         return view;
     }
@@ -196,7 +209,7 @@ public class SettingsActivity extends AppCompatActivity {
     private void toggle(SharedPreferences store, String key, String name, String hint, boolean fallback) {
         MaterialSwitch view = new MaterialSwitch(this);
         view.setText(name);
-        view.setTextColor(getColor(R.color.ld_on_surface));
+        view.setTextColor(Look.color(this, R.color.ld_on_surface));
         view.setChecked(store.getBoolean(key, fallback));
         view.setMinHeight(dp(52));
         view.setOnCheckedChangeListener((v, checked) -> {
@@ -212,7 +225,7 @@ public class SettingsActivity extends AppCompatActivity {
     private void accessibilityToggle() {
         MaterialSwitch view = new MaterialSwitch(this);
         view.setText("Включать службу перехвата автоматически");
-        view.setTextColor(getColor(R.color.ld_on_surface));
+        view.setTextColor(Look.color(this, R.color.ld_on_surface));
         view.setChecked(x11.getBoolean("enableAccessibilityServiceAutomatically", false));
         view.setOnCheckedChangeListener((v, checked) -> {
             // Android itself demands this permission; it can only be granted from a computer.
